@@ -2205,6 +2205,15 @@
         })()
         : Promise.resolve([]);
 
+      // kannadachristiansongs.vercel.app (see src/shared/song-site.js)
+      const siteSearch = window.SP_SONG_SITE
+        ? (async () => {
+          const ctl = new AbortController();
+          const timer = setTimeout(() => ctl.abort(), timeoutMs);
+          try { return await window.SP_SONG_SITE.searchSongs(cleanTitle || cleanArtist, String(language || 'any').toLowerCase(), 6, ctl.signal); } finally { clearTimeout(timer); }
+        })()
+        : Promise.resolve([]);
+
       // LRCLIB: the title with the artist, the title alone, the artist alone
       const lookupTerms = [];
       if (cleanTitle && cleanArtist) lookupTerms.push(`${cleanTitle} ${cleanArtist}`);
@@ -2232,7 +2241,7 @@
         ));
       }
 
-      const [cloudRows, ...webLists] = await Promise.all([safe(cloudSearch), ...webSearches]);
+      const [cloudRows, siteRows, ...webLists] = await Promise.all([safe(cloudSearch), safe(siteSearch), ...webSearches]);
       // The library's own songs come first and are not filtered: they were saved on purpose
       const fromCloud = dedupeLyricsSearchResults(cloudRows);
       const collected = [];
@@ -2248,8 +2257,12 @@
       };
       results = keepWorship(results);
       // A song the library has is shown from the library: the same title found on a website is left out
-      const cloudTitles = new Set(fromCloud.map((r) => window.SP_SONG_CLOUD.titleKey(r.title)));
-      const withCloud = (list) => { const merged = dedupeLyricsSearchResults([...fromCloud, ...list.filter((r) => !cloudTitles.has(window.SP_SONG_CLOUD.titleKey(r.title)))]); merged.hidden = list.hidden; return merged; };
+      // The song site comes next, in its own best-match order; websites only add titles neither of the two has
+      const titleOf = (r) => window.SP_SONG_CLOUD.titleKey(r.title);
+      const cloudTitles = new Set(fromCloud.map(titleOf));
+      const fromSite = dedupeLyricsSearchResults(siteRows).filter((r) => !cloudTitles.has(titleOf(r)));
+      const ownTitles = new Set([...cloudTitles, ...fromSite.map(titleOf)]);
+      const withCloud = (list) => { const merged = dedupeLyricsSearchResults([...fromCloud, ...fromSite, ...list.filter((r) => !ownTitles.has(titleOf(r)))]); merged.hidden = list.hidden; return merged; };
       results = withCloud(results);
       // Nothing found: ask Genius / YouTube (when a key is saved) for the proper names, then look those up
       if (!results.length) {
