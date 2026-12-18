@@ -137,6 +137,7 @@
           </button>
           <div id="imports-popover" class="imports-popover" role="menu" hidden>
             <button type="button" role="menuitem" onclick="runImportAction('files')"><strong>Bibles &amp; lyrics</strong><span>Files from your computer (XML, JSON, text)</span></button>
+            <button type="button" role="menuitem" onclick="runImportAction('pdf')"><strong>Lyrics from PDF</strong><span>Add songs from a PDF; ones you already have are skipped</span></button>
             <button type="button" role="menuitem" onclick="runImportAction('bundled')"><strong>Bundled Bibles</strong><span>Add the Bibles that ship with the app</span></button>
             <button type="button" role="menuitem" onclick="runImportAction('style')"><strong>Style template</strong><span>Look presets (.fstemplate, .json)</span></button>
             <button type="button" role="menuitem" onclick="runImportAction('backup')"><strong>Backup</strong><span>Restore everything from a backup file</span></button>
@@ -3719,6 +3720,31 @@
     </div>
   </div>
 
+  <!-- Lyrics from PDF -->
+  <div id="pdfImportModal" class="modal-overlay">
+    <div class="modal-content pdf-import-dialog" role="dialog" aria-labelledby="pdf-import-title">
+      <div class="pdf-import-head">
+        <h3 id="pdf-import-title">Lyrics from PDF</h3>
+        <label class="pdf-import-mode"><span>Split the PDF into songs by</span>
+          <select id="pdf-import-mode" class="settings-select" onchange="setPdfImportMode(this.value)">
+            <option value="titles">Headings (a bigger or capital title starts a song)</option>
+            <option value="page">Pages (one song per page)</option>
+            <option value="single">Nothing (the whole PDF is one song)</option>
+          </select>
+        </label>
+        <p id="pdf-import-warning" class="pdf-import-warning" hidden></p>
+      </div>
+      <div id="pdf-import-body" class="pdf-import-list"></div>
+      <div class="pdf-import-foot">
+        <span id="pdf-import-summary"></span>
+        <div class="confirm-actions">
+          <button class="btn" type="button" onclick="closeModal('pdfImportModal')">Cancel</button>
+          <button class="btn" type="button" id="pdf-import-add" onclick="commitPdfImport()" disabled>Add songs</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- New Song Modal -->
   <div id="newSongModal" class="modal-overlay">
     <div class="modal-content" id="panel-inline-style-192">
@@ -3757,6 +3783,7 @@
 
   <!-- Hidden File Inputs -->
   <input type="file" id="import-file" hidden multiple onchange="handleImport(this)">
+  <input type="file" id="import-pdf-file" hidden multiple accept=".pdf,application/pdf" onchange="loadPdfSongFiles(this.files)">
   <input type="file" id="import-style-file" hidden accept=".fstemplate,.json,application/json" onchange="handleStyleImport(this)">
   <div id="popup-scrim" aria-hidden="true"></div>
   <div id="command-palette" class="command-palette" hidden>
@@ -3780,6 +3807,7 @@
   <script src="../../shared/lyrics-clean.js"></script>
   <script src="../../shared/spoken-reference.js"></script>
   <script src="../../shared/song-import.js"></script>
+  <script src="../../shared/pdf-songs.js"></script>
   <script src="../../shared/song-services.js"></script>
   <script src="../../shared/song-cloud-config.js"></script>
   <script src="../../shared/song-cloud.js"></script>
@@ -3823,6 +3851,7 @@
   <script src="./scripts/ui/extra-overlays-panel.js"></script>
   <script src="./scripts/ui/points-overlay.js"></script>
   <script src="./scripts/ui/cloud-song-sync.js"></script>
+  <script src="./scripts/ui/pdf-song-import.js"></script>
   <script src="./scripts/ui/bg-colours.js"></script>
   <script src="./scripts/core/settings-and-controls.js"></script>
   <script src="./scripts/ui/sidebar-and-workspace.js"></script>

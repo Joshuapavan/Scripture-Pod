@@ -1300,9 +1300,12 @@
       let importedAnyBible = false;
       let importedCount = 0;
       let skippedUnsupported = 0;
+      const pdfFiles = [];
       try {
         for (const file of input.files) {
           const name = file.name.toLowerCase();
+          // PDFs go to the review list (Imports > Lyrics from PDF) instead of being added blindly
+          if (name.endsWith('.pdf')) { pdfFiles.push(file); continue; }
           const isDocx = name.endsWith('.docx');
           const text = isDocx ? '' : await file.text();
           // Songs saved by other apps: OpenLyrics/OpenSong (.xml), ProPresenter 6 (.pro6), Rich Text (.rtf), Word (.docx)
@@ -1415,9 +1418,10 @@
         showToast(importedCount === 1
           ? t('import_file_imported')
           : t('import_files_imported').replace('{count}', String(importedCount)));
-      } else if (!skippedUnsupported) {
+      } else if (!skippedUnsupported && !pdfFiles.length) {
         showToast(t('common_no_file_selected'));
       }
+      if (pdfFiles.length && typeof loadPdfSongFiles === 'function') loadPdfSongFiles(pdfFiles);
     }
 
     function formatBackupFilename(date) {

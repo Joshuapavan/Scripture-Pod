@@ -9,7 +9,8 @@
     "test": "node --test && cd src-tauri && cargo test -p sp-core",
     "tauri:dev": "cd src-tauri && cargo run",
     "tauri:build": "cd src-tauri && CI=true cargo tauri build",
-    "start": "cd src-tauri && cargo run"
+    "start": "cd src-tauri && cargo run",
+    "release": "bash scripts/release.sh"
   },
   "dependencies": {
     "qrcode-generator": "^2.0.4"

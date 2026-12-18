@@ -168,6 +168,22 @@
     });
   }
 
+  // The library's copy of one song, looked up by its title: { title, content }, null when the library has no such
+  // song, and a rejection when Firestore cannot be asked (offline, refused) so callers can tell "no" from "unknown".
+  function fetchSong(title) {
+    if (!isEnabled() || typeof fetch !== 'function') return Promise.reject(new Error('Cloud song library is off'));
+    var id = docIdFor(title);
+    if (!id) return Promise.resolve(null);
+    return fetch(withKey(baseUrl() + '/' + COLLECTION + '/' + id)).then(function (res) {
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json().then(function (doc) {
+        var f = (doc && doc.fields) || {};
+        return { title: (f.title && f.title.stringValue) || String(title), content: (f.content && f.content.stringValue) || '' };
+      });
+    });
+  }
+
   // Sends every song, one after another. Stops at the first refusal (the rules, not the song, are the problem).
   function uploadAll(songs, onProgress) {
     var list = (Array.isArray(songs) ? songs : []).filter(function (s) { return s && docIdFor(s.title) && String(s.content != null ? s.content : (s.text || '')).trim(); });
@@ -225,7 +241,7 @@
     return out;
   }
 
-  var api = { findLocalMatches: findLocalMatches, getStatus: getStatus, uploadAll: uploadAll, testConnection: testConnection, isEnabled: isEnabled, getConfig: getConfig, saveSettings: saveSettings, titleKey: titleKey, docIdFor: docIdFor, uploadSong: uploadSong, searchSongs: searchSongs, SOURCE_NAME: SOURCE_NAME };
+  var api = { findLocalMatches: findLocalMatches, getStatus: getStatus, uploadAll: uploadAll, testConnection: testConnection, isEnabled: isEnabled, getConfig: getConfig, saveSettings: saveSettings, titleKey: titleKey, docIdFor: docIdFor, uploadSong: uploadSong, searchSongs: searchSongs, fetchSong: fetchSong, SOURCE_NAME: SOURCE_NAME };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.SP_SONG_CLOUD = api;
 })(typeof window !== 'undefined' ? window : globalThis);

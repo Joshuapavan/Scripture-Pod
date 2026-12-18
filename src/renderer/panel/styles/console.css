@@ -3434,3 +3434,25 @@ body[data-overlay="points"] .overlays-design { display: none; }
 .settings-sublabel { font-size: 11.5px; font-weight: 400; color: var(--sp-subtle); }
 .song-row-menu { margin-right: 10px; padding: 0 5px; border-radius: 6px; color: var(--sp-muted); font-size: 16px; line-height: 1.2; cursor: pointer; }
 .song-row-menu:hover { color: var(--sp-text); background: var(--sp-raised); }
+
+
+/* ── Lyrics from PDF: review list ────────────────────────────────────────── */
+#pdfImportModal .modal-content.pdf-import-dialog { width: 780px; max-width: 94vw; max-height: 86vh; display: flex; flex-direction: column; background: var(--sp-card); }
+.pdf-import-head { padding: 18px 20px 12px; border-bottom: 1px solid var(--sp-line); display: grid; gap: 10px; }
+.pdf-import-head h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--sp-text); }
+.pdf-import-mode { display: grid; gap: 4px; font-size: 12px; color: var(--sp-muted); }
+.pdf-import-warning { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--sp-live-wash); color: var(--sp-text); font-size: 12px; line-height: 1.45; }
+.pdf-import-list { flex: 1 1 auto; min-height: 120px; overflow: auto; padding: 8px 12px; }
+.pdf-import-empty { margin: 28px 8px; text-align: center; color: var(--sp-muted); font-size: 13px; }
+.pdf-import-row { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 9px 8px; border-bottom: 1px solid var(--sp-line); }
+.pdf-import-row.is-off .pdf-import-title, .pdf-import-row.is-off .pdf-import-preview { opacity: .55; }
+.pdf-import-main { min-width: 0; display: grid; gap: 3px; }
+.pdf-import-title { width: 100%; background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; margin-left: -6px; color: var(--sp-text); font-size: 13px; font-weight: 600; }
+.pdf-import-title:hover, .pdf-import-title:focus { border-color: var(--sp-line-3); background: var(--sp-inset); outline: none; }
+.pdf-import-preview { font-size: 12px; color: var(--sp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pdf-import-badge { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; border: 1px solid var(--sp-line-2); color: var(--sp-muted); }
+.pdf-import-badge.is-new { color: var(--sp-ok); border-color: var(--sp-ok); }
+.pdf-import-badge.is-skip { color: var(--sp-muted); background: var(--sp-raised); }
+.pdf-import-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--sp-line); font-size: 12px; color: var(--sp-muted); }
+.pdf-import-foot .confirm-actions { margin: 0; padding: 0; }
+.pdf-import-foot .btn { white-space: nowrap; }

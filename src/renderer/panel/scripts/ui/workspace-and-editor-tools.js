@@ -1600,6 +1600,7 @@
     function runImportAction(kind) {
       closeImportsPopover();
       if (kind === 'files') triggerImport();
+      else if (kind === 'pdf') openPdfSongImport();
       else if (kind === 'bundled') importBundledBibles();
       else if (kind === 'style') document.getElementById('import-style-file')?.click();
       else if (kind === 'backup') document.getElementById('backup-import-file')?.click();

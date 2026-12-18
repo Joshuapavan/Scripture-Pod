@@ -129,3 +129,16 @@ test('a search matches songs in the app by title or lyrics, a few at a time', ()
   assert.deepEqual(cloud.findLocalMatches(songs, 'y'), []);
   assert.equal(cloud.findLocalMatches(Array.from({ length: 30 }, (_, i) => ({ title: 'Song ' + i, content: 'x' })), 'song', { limit: 4 }).length, 4);
 });
+
+test('fetchSong returns the library copy, null when there is none, and fails when Firestore cannot be asked', async () => {
+  globalThis.SP_FIREBASE_CONFIG = { projectId: 'scripture-pod', projectNumber: '', apiKey: '' };
+  const urls = [];
+  globalThis.fetch = async (url) => { urls.push(url); return { ok: true, status: 200, json: async () => ({ fields: { title: { stringValue: 'Yeshu Naam' }, content: { stringValue: 'words' } } }) }; };
+  assert.deepEqual(await cloud.fetchSong('Yeshu  Naam!'), { title: 'Yeshu Naam', content: 'words' });
+  assert.match(urls[0], /\/songs\/yeshu-naam$/);
+  globalThis.fetch = async () => ({ ok: false, status: 404 });
+  assert.equal(await cloud.fetchSong('Missing'), null);
+  globalThis.fetch = async () => ({ ok: false, status: 403 });
+  await assert.rejects(cloud.fetchSong('Blocked'));
+  delete globalThis.fetch;
+});
