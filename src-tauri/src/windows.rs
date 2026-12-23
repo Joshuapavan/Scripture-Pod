@@ -23,15 +23,58 @@ fn builder<'a>(app: &'a AppHandle, label: &str, url: WebviewUrl) -> WebviewWindo
 fn monitor_id(m: &Monitor, i: usize) -> String { let _ = m; i.to_string() }
 
 fn is_internal(m: &Monitor) -> bool {
-    m.name().map(|n| { let n = n.to_lowercase(); n.contains("built-in") || n.contains("color lcd") || n.contains("liquid retina") || n.contains("internal") }).unwrap_or(false)
+    m.name().map(|n| is_internal_name(n)).unwrap_or(false)
 }
+
+// Linux names a screen after its connector under X11: eDP, LVDS and DSI are the ones built into a laptop
+fn is_internal_name(name: &str) -> bool {
+    let n = name.to_lowercase();
+    n.contains("built-in") || n.contains("color lcd") || n.contains("liquid retina") || n.contains("internal")
+        || n.starts_with("edp") || n.starts_with("lvds") || n.starts_with("dsi")
+}
+
+// Linux under Wayland names no primary screen; the first one counts as primary then
+fn is_primary(primary: Option<&Monitor>, m: &Monitor, i: usize) -> bool {
+    primary.map(|p| p.position() == m.position() && p.size() == m.size()).unwrap_or(i == 0)
+}
+
+// The screen an output goes to when none was chosen, from each screen's (built in, primary):
+// an external one that is not primary, else any external one when there is more than one screen
+fn auto_screen(screens: &[(bool, bool)]) -> Option<usize> {
+    screens.iter().position(|&(internal, primary)| !internal && !primary)
+        .or_else(|| screens.iter().position(|&(internal, _)| !internal && screens.len() > 1))
+}
+
+fn pick_screen(app: &AppHandle, list: &[Monitor], display_id: Option<&str>) -> Option<usize> {
+    let primary = app.primary_monitor().ok().flatten();
+    display_id.and_then(|id| id.parse::<usize>().ok()).filter(|&i| i < list.len())
+        .or_else(|| auto_screen(&list.iter().enumerate().map(|(i, m)| (is_internal(m), is_primary(primary.as_ref(), m, i))).collect::<Vec<_>>()))
+}
+
+// Wayland ignores the position a window asks for, so on Linux an output is made full screen on its screen by number
+#[cfg(target_os = "linux")]
+fn place_on_screen(app: &AppHandle, w: &WebviewWindow, display_id: Option<&str>) {
+    let list = app.available_monitors().unwrap_or_default();
+    if list.len() < 2 { return; }
+    let Some(index) = pick_screen(app, &list, display_id) else { return };
+    let win = w.clone();
+    let _ = w.run_on_main_thread(move || {
+        use gtk::prelude::{GtkWindowExt, WidgetExt};
+        if let Ok(g) = win.gtk_window() {
+            if let Some(screen) = WidgetExt::screen(&g) { g.fullscreen_on_monitor(&screen, index as i32); }
+        }
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+fn place_on_screen(_app: &AppHandle, _w: &WebviewWindow, _display_id: Option<&str>) {}
 
 pub fn displays(app: &AppHandle) -> Value {
     let primary = app.primary_monitor().ok().flatten();
     let list = app.available_monitors().unwrap_or_default();
     json!(list.iter().enumerate().map(|(i, m)| {
         let s = m.scale_factor();
-        let is_primary = primary.as_ref().map(|p| p.position() == m.position() && p.size() == m.size()).unwrap_or(i == 0);
+        let is_primary = is_primary(primary.as_ref(), m, i);
         json!({
             "id": monitor_id(m, i), "label": m.name().cloned().unwrap_or_else(|| format!("Display {}", i + 1)),
             "width": (m.size().width as f64 / s).round(), "height": (m.size().height as f64 / s).round(),
@@ -44,12 +87,7 @@ pub fn displays(app: &AppHandle) -> Value {
 // Logical bounds (x, y, w, h) of the chosen screen; default is the first external one
 fn bounds(app: &AppHandle, display_id: Option<&str>) -> (f64, f64, f64, f64) {
     let list = app.available_monitors().unwrap_or_default();
-    let pick = display_id.and_then(|id| id.parse::<usize>().ok()).and_then(|i| list.get(i))
-        .or_else(|| { // not the primary screen (it holds the panel), else any external one
-            let primary = app.primary_monitor().ok().flatten();
-            list.iter().find(|m| !is_internal(m) && primary.as_ref().map(|p| p.position() != m.position()).unwrap_or(true))
-                .or_else(|| list.iter().find(|m| !is_internal(m) && list.len() > 1))
-        })
+    let pick = pick_screen(app, &list, display_id).and_then(|i| list.get(i))
         .cloned().or_else(|| app.primary_monitor().ok().flatten());
     match pick {
         Some(m) => { let s = m.scale_factor(); (m.position().x as f64 / s, m.position().y as f64 / s, m.size().width as f64 / s, m.size().height as f64 / s) }
@@ -135,12 +173,13 @@ pub fn open_output(app: &AppHandle, opts: &Value) {
         let _ = win.set_position(tauri::LogicalPosition::new(x, y));
         let _ = win.set_size(tauri::LogicalSize::new(w, h));
         if fullscreen { let _ = win.set_fullscreen(true); }
+        place_on_screen(app, &win, display_id(opts).as_deref());
         let _ = win.set_focus();
         return;
     }
     let built = builder(app, "output", page_url(DISPLAY_PAGE, "?standalone=1&hostMode=standalone"))
         .decorations(false).transparent(true).position(x, y).inner_size(w, h).fullscreen(fullscreen).focused(true).build();
-    if let Ok(win) = built { watch_closed(app, &win, "output"); }
+    if let Ok(win) = built { place_on_screen(app, &win, display_id(opts).as_deref()); watch_closed(app, &win, "output"); }
 }
 
 // Another computer asked this one to show its display: a full screen window on this computer's screen
@@ -150,7 +189,7 @@ pub fn open_remote(app: &AppHandle, url: &str) {
     let (x, y, w, h) = bounds(app, None);
     let built = WebviewWindowBuilder::new(app, "remote", WebviewUrl::External(parsed))
         .title("Scripture Pod display").decorations(false).position(x, y).inner_size(w, h).fullscreen(true).focused(true).build();
-    if let Ok(win) = built { watch_closed(app, &win, "remote"); }
+    if let Ok(win) = built { place_on_screen(app, &win, None); watch_closed(app, &win, "remote"); }
 }
 
 // "Identify screens": a small window with the screen's number on every screen for a few seconds
@@ -188,7 +227,7 @@ pub fn open_stage(app: &AppHandle, opts: &Value) {
     let (x, y, w, h) = bounds(app, display_id(opts).as_deref());
     let built = builder(app, "stage", page_url(DISPLAY_PAGE, "?standalone=1&hostMode=standalone&role=stage"))
         .title("Scripture Pod stage").decorations(false).position(x, y).inner_size(w, h).fullscreen(true).focused(true).build();
-    if let Ok(win) = built { watch_closed(app, &win, "stage"); }
+    if let Ok(win) = built { place_on_screen(app, &win, display_id(opts).as_deref()); watch_closed(app, &win, "stage"); }
 }
 
 // The background wall: a full screen window that only plays the chosen video, looping and silent
@@ -204,8 +243,9 @@ pub fn open_wall(app: &AppHandle, opts: &Value) {
     let once = if opts["once"].as_bool() == Some(true) { 1 } else { 0 };
     let trusted = if opts["trusted"].as_bool() == Some(true) { 1 } else { 0 };
     let query = format!("?fit={}&fade={}&kind={}&once={}&trusted={}&src={}", fit, fade, kind, once, trusted, src);
-    let _ = builder(app, "wall", page_url("src/renderer/wall/wall.html", &query))
+    let built = builder(app, "wall", page_url("src/renderer/wall/wall.html", &query))
         .title("Scripture Pod background").decorations(false).position(x, y).inner_size(w, h).fullscreen(true).focused(false).build();
+    if let Ok(win) = built { place_on_screen(app, &win, display_id(opts).as_deref()); }
 }
 
 // A message from the panel into any window
@@ -224,7 +264,7 @@ pub fn open_feed(app: &AppHandle, opts: &Value) {
     let color = match key { "black" => Some(tauri::window::Color(0, 0, 0, 255)), "green" => Some(tauri::window::Color(0, 177, 64, 255)), _ => None };
     let mut b = builder(app, "feed", page_url(DISPLAY_PAGE, &query)).decorations(false).transparent(key == "none").position(x, y).inner_size(w, h).fullscreen(true).focused(true);
     if let Some(c) = color { b = b.background_color(c); }
-    if let Ok(win) = b.build() { watch_closed(app, &win, "feed"); }
+    if let Ok(win) = b.build() { place_on_screen(app, &win, display_id(opts).as_deref()); watch_closed(app, &win, "feed"); }
 }
 
 pub fn open_main(app: &AppHandle) {
@@ -258,4 +298,19 @@ pub fn set_muted(app: &AppHandle, label: &str, muted: bool) -> bool {
     #[cfg(not(target_os = "macos"))]
     { let _ = (&w, muted); }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_goes_to_the_connected_screen_when_no_primary_is_named() {
+        // laptop first, projector second, as (built in, primary)
+        assert_eq!(auto_screen(&[(true, true), (false, false)]), Some(1));
+        // two external screens: the one that is not primary
+        assert_eq!(auto_screen(&[(false, true), (false, false)]), Some(1));
+        assert_eq!(auto_screen(&[(true, true)]), None);
+        assert!(is_internal_name("eDP-1") && is_internal_name("LVDS-1") && !is_internal_name("HDMI-1"));
+    }
 }

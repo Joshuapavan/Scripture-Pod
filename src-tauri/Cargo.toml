@@ -25,6 +25,9 @@ dns-lookup = "2"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { version = "0.18", features = ["v3_24"] }
+
 [features]
 harness = []
 
