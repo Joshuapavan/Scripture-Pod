@@ -474,6 +474,7 @@
             verseLines.push(line);
           }
         });
+        if (window.SP_COMBINED_VERSES) verseLines.splice(0, verseLines.length, ...window.SP_COMBINED_VERSES.fillEmpty(verseLines));
 
         const groupSize = effectiveLinesPerPage;
         const anchorIndex = getBibleGroupAnchorIndex(item, verseLines);
@@ -527,8 +528,9 @@
 
     function combineVersesIntoFlow(verseLines) {
       let combinedText = '';
+      if (window.SP_COMBINED_VERSES) verseLines = window.SP_COMBINED_VERSES.joinRepeats(verseLines);
       verseLines.forEach((line, index) => {
-        const verseMatch = line.match(/^(\d+)\s+(.+)$/);
+        const verseMatch = line.match(/^(\d+(?:–\d+)?)\s+(.+)$/);
         if (verseMatch) {
           const [, verseNum, verseText] = verseMatch;
           const safeText = convertHighlightsToHtml(verseText.trim());
