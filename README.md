@@ -94,9 +94,9 @@ commit that edits a file in `.github/workflows`, so such a push builds but publi
   Monitor link (wireless). The Preview panel is full screen too. Bible verses follow the Look mode.
 - **Monitor clock:** Outputs, Monitor clock shows the time on the main screen window and on every
   Monitor link (12 or 24 hour, any corner). The live display never shows it.
-- **Lyrics position:** Outputs, Lyrics position moves the words left, right, up or down on the main
-  screen output window and every Monitor link, to line them up with a projector or LED wall. The
-  background stays where it is.
+- **Monitor lyrics position:** Outputs, Monitor lyrics position moves the words left, right, up or
+  down on every Monitor link. The background stays where it is, and the main screen output does not
+  move.
 - **Stream feed:** a second, opaque output for a capture card, filled with a key colour
   (black for Luma Key, green for Chroma Key).
 - **Browser source:** the app serves the display page on your network. In OBS add a Browser
