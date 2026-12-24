@@ -1518,7 +1518,7 @@ ${getLtThumbCss()}
           desktop.sendOutputMessage(rawMsg, 'feed').catch(() => {});
         } else if (rawMsg && rawMsg.type === 'STAGE_CONFIG') {
           desktop.sendOutputMessage(rawMsg, 'stage').catch(() => {});
-        } else if (rawMsg && rawMsg.type === 'CLOCK') {
+        } else if (rawMsg && (rawMsg.type === 'CLOCK' || rawMsg.type === 'TEXT_POSITION')) {
           desktop.sendOutputMessage(monitorMsg, 'output').catch(() => {});
         }
       }

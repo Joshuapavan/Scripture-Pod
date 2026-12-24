@@ -1611,11 +1611,11 @@
       monitorClockTimer = setInterval(() => paintMonitorClock(cfg), 1000);
     }
 
-    // Words moved on the Monitor links (?role=monitor) to suit the screen they are on. The main screen
-    // output window, the live display, the stream feed and the stage display keep their own layout.
+    // Words moved on the monitors (HDMI output window and Monitor links) to suit the screen or LED wall.
+    // The live display, the stream feed and the stage display keep their own layout.
     function setTextPosition(d) {
       const el = document.getElementById('display-container');
-      if (!el || new URLSearchParams(window.location.search).get('role') !== 'monitor') return;
+      if (!el || IS_FEED_WINDOW || IS_STAGE || !IS_MONITOR_FEED) return;
       const clampPct = (v) => Math.max(-50, Math.min(50, Number(v) || 0));
       el.style.translate = `${clampPct(d.x)}vw ${clampPct(d.y)}vh`;
     }

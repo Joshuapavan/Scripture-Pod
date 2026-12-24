@@ -95,8 +95,7 @@ commit that edits a file in `.github/workflows`, so such a push builds but publi
 - **Monitor clock:** Outputs, Monitor clock shows the time on the main screen window and on every
   Monitor link (12 or 24 hour, any corner). The live display never shows it.
 - **Monitor lyrics position:** Outputs, Monitor lyrics position moves the words left, right, up or
-  down on every Monitor link. The background stays where it is, and the main screen output does not
-  move.
+  down on the main screen output window and every Monitor link. The background stays where it is.
 - **Stream feed:** a second, opaque output for a capture card, filled with a key colour
   (black for Luma Key, green for Chroma Key).
 - **Browser source:** the app serves the display page on your network. In OBS add a Browser
