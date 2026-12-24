@@ -1529,7 +1529,37 @@ ${getLtThumbCss()}
     let monitorClock = { enabled: false, format: '12', corner: 'tr' };
     try { Object.assign(monitorClock, JSON.parse(localStorage.getItem(MONITOR_CLOCK_KEY) || '{}')); } catch (e) { /* storage unavailable */ }
 
+    // Where the words sit on the monitors, as a percentage of the screen: x to the right, y downwards
+    const MONITOR_POSITION_KEY = 'scripturePod.monitorPosition.v1';
+    let monitorPosition = { x: 0, y: 0 };
+    try { Object.assign(monitorPosition, JSON.parse(localStorage.getItem(MONITOR_POSITION_KEY) || '{}')); } catch (e) { /* storage unavailable */ }
+
+    function sendMonitorPosition() {
+      broadcastMessage({ type: 'TEXT_POSITION', proto: 1, sender: 'control', ts: Date.now(), x: monitorPosition.x, y: monitorPosition.y });
+    }
+
+    function syncMonitorPositionUi() {
+      const { x, y } = monitorPosition;
+      ['x', 'y'].forEach((axis) => {
+        const input = document.getElementById('monitor-position-' + axis);
+        if (input && Number(input.value) !== monitorPosition[axis]) input.value = String(monitorPosition[axis]);
+      });
+      const state = document.getElementById('monitor-position-state');
+      if (state) state.textContent = (x || y) ? `X ${x}% · Y ${y}%` : 'Centred';
+    }
+
+    function saveMonitorPosition() {
+      try { localStorage.setItem(MONITOR_POSITION_KEY, JSON.stringify(monitorPosition)); } catch (e) { /* storage unavailable */ }
+      syncMonitorPositionUi();
+      sendMonitorPosition();
+    }
+
+    function setMonitorPosition(axis, value) { monitorPosition[axis] = Math.max(-50, Math.min(50, Math.round(Number(value) || 0))); saveMonitorPosition(); }
+    function resetMonitorPosition() { monitorPosition = { x: 0, y: 0 }; saveMonitorPosition(); }
+
     function sendMonitorClock() {
+      // Displays get the position whenever they get the clock: on connecting and on every sync
+      sendMonitorPosition();
       broadcastMessage({ type: 'CLOCK', proto: 1, sender: 'control', ts: Date.now(), enabled: !!monitorClock.enabled, format: monitorClock.format, corner: monitorClock.corner });
     }
 
@@ -1553,7 +1583,7 @@ ${getLtThumbCss()}
 
     function toggleMonitorClock() { monitorClock.enabled = !monitorClock.enabled; saveMonitorClock(); }
     function setMonitorClockOption(key, value) { monitorClock[key] = value; saveMonitorClock(); }
-    setTimeout(() => { syncMonitorClockUi(); sendMonitorClock(); }, 1500);
+    setTimeout(() => { syncMonitorClockUi(); syncMonitorPositionUi(); sendMonitorClock(); }, 1500);
 
     function pingDisplays() {
       if (channel) channel.postMessage({ type: 'PING' });

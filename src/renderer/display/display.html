@@ -763,6 +763,9 @@
           case 'CLOCK':
             setMonitorClock(d);
             break;
+          case 'TEXT_POSITION':
+            setTextPosition(d);
+            break;
           case 'PING': {
             const pong = { type: 'PONG' };
             if (source === 'relay') relaySend(pong);
@@ -1606,6 +1609,15 @@
       paintMonitorClock(cfg);
       el.hidden = false;
       monitorClockTimer = setInterval(() => paintMonitorClock(cfg), 1000);
+    }
+
+    // Words moved on the monitors to suit the screen or LED wall. The live display, the stream feed
+    // and the stage display keep their own layout.
+    function setTextPosition(d) {
+      const el = document.getElementById('display-container');
+      if (!el || IS_FEED_WINDOW || IS_STAGE || !IS_MONITOR_FEED) return;
+      const clampPct = (v) => Math.max(-50, Math.min(50, Number(v) || 0));
+      el.style.translate = `${clampPct(d.x)}vw ${clampPct(d.y)}vh`;
     }
 
     function handleUpdate(d) {
