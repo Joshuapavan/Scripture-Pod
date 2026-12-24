@@ -7,6 +7,9 @@
     const BG_WALL_KEY = 'scripturePod.bgWall.v1';
     const bgWall = {
       fit: 'cover', fade: 2, screenId: '', playlist: [], last: [], autostart: false,
+      // Verses and lyrics over the wall, unless unticked. live: the wall is in use in this run (its screen was chosen,
+      // the box ticked or something played), so the window is kept open; the position is a % of the screen
+      words: true, live: false, wordsX: 0, wordsY: 0, slide: { text: '', ref: '' },
       // runtime
       desired: null, playingIds: [], playingId: '', playingName: '', url: '', blank: false, dropped: false, urls: {}, missing: {}
     };
@@ -15,16 +18,66 @@
     function saveBgVideos(list) { try { localStorage.setItem(BG_VIDEOS_KEY, JSON.stringify(list)); } catch (e) { /* storage unavailable */ } }
     try {
       const saved = JSON.parse(localStorage.getItem(BG_WALL_KEY) || '{}');
-      ['fit', 'fade', 'screenId', 'playlist', 'last', 'autostart'].forEach((k) => { if (saved[k] != null) bgWall[k] = saved[k]; });
+      ['fit', 'fade', 'screenId', 'playlist', 'last', 'autostart', 'words', 'wordsX', 'wordsY'].forEach((k) => { if (saved[k] != null) bgWall[k] = saved[k]; });
     } catch (e) { /* defaults */ }
     function saveBgWallSettings() {
       try {
-        localStorage.setItem(BG_WALL_KEY, JSON.stringify({ fit: bgWall.fit, fade: bgWall.fade, screenId: bgWall.screenId, playlist: bgWall.playlist, last: bgWall.last, autostart: bgWall.autostart }));
+        localStorage.setItem(BG_WALL_KEY, JSON.stringify({ fit: bgWall.fit, fade: bgWall.fade, screenId: bgWall.screenId, playlist: bgWall.playlist, last: bgWall.last, autostart: bgWall.autostart, words: bgWall.words, wordsX: bgWall.wordsX, wordsY: bgWall.wordsY }));
       } catch (e) { /* storage unavailable */ }
     }
 
     async function bgWallOpen() {
       try { return !!(window.BSPDesktop && await window.BSPDesktop.isWallOpen()); } catch (e) { return false; }
+    }
+
+    // ── Lyrics on the wall ──
+    // The words of a slide as plain text, from the message the displays get; null when the message carries none
+    function wallSlideFrom(msg) {
+      if (!msg) return null;
+      if (msg.type === 'CLEAR') return { text: '', ref: '' };
+      if (msg.type === 'SYNC_STATE') {
+        const state = msg.state || {};
+        return state.kind === 'clear' ? { text: '', ref: '' } : wallSlideFrom({ ...(state.payload || {}), type: 'UPDATE' });
+      }
+      const stage = msg.type === 'UPDATE' ? msg.stage : null;
+      if (!stage) return null;
+      const lines = Array.isArray(stage.lines) ? stage.lines.slice(stage.activeStart, stage.activeEnd + 1) : null;
+      return { text: lines && lines.length ? lines.join('\n') : String(stage.current || ''), ref: stage.ref || '' };
+    }
+
+    async function pushWallWords() {
+      if (!(await bgWallOpen())) return;
+      const slide = bgWall.words ? bgWall.slide : { text: '', ref: '' };
+      window.BSPDesktop.sendToWall({ type: 'WALL_WORDS', text: slide.text, ref: slide.ref, x: bgWall.wordsX, y: bgWall.wordsY });
+    }
+
+    function sendWallWords(msg) {
+      const slide = wallSlideFrom(msg);
+      if (!slide) return;
+      bgWall.slide = slide;
+      if (bgWall.words) pushWallWords();
+    }
+
+    // The wall with lyrics and no video is a black screen with the words on it
+    async function openWallForWords() {
+      await window.BSPDesktop.openWall({ displayId: bgWall.screenId, urls: [], fit: bgWall.fit, fade: bgWall.fade });
+      setTimeout(pushWallWords, 800);
+    }
+
+    async function setWallWords(on) {
+      bgWall.words = !!on;
+      bgWall.live = bgWall.words || !!bgWall.desired;
+      saveBgWallSettings();
+      if (bgWall.words && !(await bgWallOpen())) await openWallForWords();
+      else if (!bgWall.words && !bgWall.desired) await window.BSPDesktop.closeWall();
+      else await pushWallWords();
+      renderBackground();
+    }
+
+    function setWallWordsPosition(axis, value) {
+      bgWall[axis === 'y' ? 'wordsY' : 'wordsX'] = Math.max(-50, Math.min(50, Math.round(Number(value) || 0)));
+      saveBgWallSettings();
+      pushWallWords();
     }
 
     async function bgVideoUrl(item) {
@@ -45,14 +98,24 @@
       const r = await window.BSPDesktop.pickVideoFiles();
       const list = loadBgVideos();
       let added = 0;
+      const picked = [];
       ((r && r.files) || []).forEach((f) => {
-        if (list.some((x) => x.path === f.path)) return;
+        const known = list.find((x) => x.path === f.path);
+        if (known) { picked.push(known.id); return; }
         list.push({ id: 'bg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), path: f.path, name: f.name || 'Video' });
+        picked.push(list[list.length - 1].id);
         added++;
       });
       saveBgVideos(list);
       if (added) showToast(added === 1 ? 'Video added' : added + ' videos added');
       renderBackground();
+      return picked;
+    }
+
+    // Pick a video and put it straight on the wall, behind the words
+    async function addAndPlayBgVideo() {
+      const ids = await addBgVideos();
+      if (ids && ids.length) await startBgWall(ids);
     }
 
     function removeBgVideo(id) {
@@ -93,6 +156,7 @@
       }
       if (!urls.length) { if (!opts.quiet) showToast(items.length ? 'Those videos could not be played' : 'Choose a video first'); renderBackground(); return false; }
       const B = window.BSPDesktop;
+      bgWall.live = true;
       bgWall.desired = used.map((x) => x.id);
       bgWall.playingIds = bgWall.desired.slice();
       bgWall.playingId = used[0].id;
@@ -104,6 +168,7 @@
       saveBgWallSettings();
       if (await bgWallOpen()) await B.sendToWall({ type: 'WALL_SRC', urls, fit: bgWall.fit, fade: bgWall.fade });
       else await B.openWall({ displayId: bgWall.screenId, urls, fit: bgWall.fit, fade: bgWall.fade });
+      if (bgWall.words) setTimeout(pushWallWords, 800);
       renderBackground();
       return true;
     }
@@ -115,6 +180,7 @@
     async function stopBgWall() {
       bgWall.desired = null; bgWall.playingIds = []; bgWall.playingId = ''; bgWall.playingName = ''; bgWall.url = ''; bgWall.blank = false; bgWall.dropped = false;
       bgWall.stopping = true;
+      bgWall.live = false;
       try { await window.BSPDesktop.closeWall(); } catch (e) { /* already closed */ }
       bgWall.stopping = false;
       renderBackground();
@@ -124,6 +190,13 @@
       bgWall.screenId = id; saveBgWallSettings();
       // Playing: move the wall to the new screen
       if (bgWall.desired) await startBgWall(bgWall.desired, { quiet: true });
+      else if (bgWall.words && (id || bgWall.live)) {
+        // Choosing the LED screen is enough: verses and lyrics show on it from here on
+        bgWall.live = true;
+        if (await bgWallOpen()) await window.BSPDesktop.closeWall();
+        await openWallForWords();
+        renderBackground();
+      }
     }
 
     async function setBgWallFit(fit) {
@@ -149,7 +222,7 @@
     // and the same videos start again on that screen when it returns
     async function watchBgWall() {
       const B = window.BSPDesktop;
-      if (!B || !bgWall.desired || bgWall.stopping || bgWall.recovering) return;
+      if (!B || (!bgWall.desired && !(bgWall.live && bgWall.words)) || bgWall.stopping || bgWall.recovering) return;
       bgWall.recovering = true;
       try {
         const screens = (await B.getDisplays()) || [];
@@ -161,15 +234,20 @@
           showToast('Background screen disconnected. It starts again when the screen is back.');
         } else if (!open && present) {
           const wasDropped = bgWall.dropped;
-          await startBgWall(bgWall.desired, { quiet: true });
+          if (bgWall.desired) await startBgWall(bgWall.desired, { quiet: true });
+          else { bgWall.dropped = false; await openWallForWords(); }
           if (wasDropped) showToast('Background screen is back, playing again.');
-        }
+        } else if (open && bgWall.words) await pushWallWords();  // a reopened or slow window gets the words
       } catch (e) { /* the app bridge is not ready */ }
       bgWall.recovering = false;
     }
     setInterval(watchBgWall, 3000);
     // Start by itself when the app opens, if that is switched on
-    setTimeout(() => { if (bgWall.autostart && bgWall.last.length && !bgWall.desired) startBgWall(bgWall.last, { quiet: true }); }, 7000);
+    setTimeout(() => {
+      if (!bgWall.autostart || bgWall.desired) return;
+      if (bgWall.last.length) startBgWall(bgWall.last, { quiet: true });
+      else if (bgWall.words && bgWall.screenId) bgWall.live = true;  // the watch opens it when the screen is there
+    }, 7000);
 
     async function renderBackground() {
       const host = document.getElementById('background-view');
@@ -179,9 +257,9 @@
       let screens = [];
       try { screens = (B && B.getDisplays ? await B.getDisplays() : []) || []; } catch (e) { /* no screens */ }
       const list = loadBgVideos();
-      const sig = JSON.stringify([open, bgWall.playingIds, bgWall.blank, bgWall.fit, bgWall.fade, bgWall.screenId, bgWall.playlist, bgWall.autostart, bgWall.dropped, screens.map((s) => s.id + s.label), list.map((x) => x.id), Object.keys(bgWall.missing)]);
+      const sig = JSON.stringify([open, bgWall.playingIds, bgWall.blank, bgWall.fit, bgWall.fade, bgWall.screenId, bgWall.playlist, bgWall.autostart, bgWall.dropped, bgWall.words, screens.map((s) => s.id + s.label), list.map((x) => x.id), Object.keys(bgWall.missing)]);
       if (host.dataset.sig === sig) return;
-      if (host.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
+      if (host.contains(document.activeElement) && (document.activeElement.tagName === 'SELECT' || document.activeElement.type === 'range')) return;
       host.dataset.sig = sig;
 
       const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -207,6 +285,7 @@
       scr.value = bgWall.screenId;
       scr.onchange = () => setBgWallScreen(scr.value);
       controls.appendChild(scr);
+      controls.appendChild(btn('Add background video', 'Choose a video and play it on the wall', addAndPlayBgVideo, 'is-primary'));
       const fit = mk('select');
       fit.setAttribute('aria-label', 'How the video fills the screen');
       fit.appendChild(new Option('Fill the screen (crop edges)', 'cover'));
@@ -228,6 +307,29 @@
       autoBox.onchange = () => setBgWallAutostart(autoBox.checked);
       auto.append(autoBox, document.createTextNode(' Start the last video when the app opens'));
       wall.appendChild(auto);
+      const words = mk('label', 'bg-auto');
+      const wordsBox = document.createElement('input');
+      wordsBox.type = 'checkbox'; wordsBox.checked = bgWall.words;
+      wordsBox.onchange = () => setWallWords(wordsBox.checked);
+      words.append(wordsBox, document.createTextNode(' Show verses and lyrics on the wall'));
+      wall.appendChild(words);
+      if (bgWall.words) {
+        if (!open) wall.appendChild(mk('p', 'bg-note', 'Choose the LED screen above to show verses and lyrics on it.'));
+        const place = mk('div', 'bg-controls');
+        [['x', 'Left / right (X)', bgWall.wordsX], ['y', 'Up / down (Y)', bgWall.wordsY]].forEach(([axis, label, value]) => {
+          const row = mk('label', 'bg-auto', label + ' ');
+          const range = document.createElement('input');
+          range.type = 'range'; range.min = '-50'; range.max = '50'; range.step = '1'; range.value = String(value);
+          range.oninput = () => setWallWordsPosition(axis, range.value);
+          row.appendChild(range);
+          place.appendChild(row);
+        });
+        place.appendChild(btn('Reset position', 'Centre the lyrics', () => {
+          setWallWordsPosition('x', 0); setWallWordsPosition('y', 0);
+          place.querySelectorAll('input').forEach((i) => { i.value = '0'; });
+        }));
+        wall.appendChild(place);
+      }
       host.appendChild(wall);
 
       // Playlist

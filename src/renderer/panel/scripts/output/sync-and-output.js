@@ -1456,7 +1456,7 @@ ${getLtThumbCss()}
     function buildStageInfo(item, cursor, linesOverride, page) {
       try {
         const isBible = !!(livePointer && livePointer.kind === 'bible');
-        const plain = (html) => { const d = document.createElement('div'); d.innerHTML = String(html || ''); return (d.innerText || d.textContent || '').replace(/[ \t]+\n/g, '\n').trim(); };
+        const plain = (html) => { const d = document.createElement('div'); d.innerHTML = String(html || '').replace(/(<span class="jo-verse-sup">[^<]*<\/span>)/g, '$1 '); return (d.innerText || d.textContent || '').replace(/[ \t]+\n/g, '\n').trim(); };
         const pages = getPagesFromItem(item, isBible, linesOverride) || [];
         const cur = pages[cursor] || page || null;
         const base = {
@@ -1495,6 +1495,7 @@ ${getLtThumbCss()}
       const monitorMsg = tag(mapOutputMessageMedia(mapMessagePayload(rawMsg, forMonitor)), 'monitor');
       const liveMsg = differs ? tag(mapOutputMessageMedia(mapMessagePayload(rawMsg, forOutput)), 'live') : monitorMsg;
       const sendBoth = (fn) => { fn(liveMsg); if (differs) fn(monitorMsg); };
+      if (typeof sendWallWords === 'function') sendWallWords(rawMsg);
       const isMedia = rawMsg && (rawMsg.type === 'MEDIA_PLAY' || rawMsg.type === 'MEDIA_STOP');
       if (channel && !isMedia) sendBoth((m) => channel.postMessage(m));
       sendBoth((m) => {

@@ -123,6 +123,16 @@
       }
     }
 
+    // From Outputs: open the background settings at the video upload and ask for the file
+    function addMonitorBackgroundVideo() {
+      openModal('settingsModal');
+      switchSettingsTab('background');
+      setBgTypePicker('video');
+      document.getElementById('bg-video-source').value = 'upload';
+      handleBgVideoSourceChange();
+      document.getElementById('bg-video-upload').click();
+    }
+
     function updateBgTypePicker() {
       const val = document.getElementById('bg-type').value;
       document.getElementById('bgtype-color').classList.toggle('active', val === 'color');
