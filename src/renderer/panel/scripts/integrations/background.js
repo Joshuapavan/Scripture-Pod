@@ -53,7 +53,8 @@
 
     async function pushWallWords() {
       if (!(await bgWallOpen())) return;
-      const slide = bgWall.words ? bgWall.slide : { text: '', ref: '' };
+      // With the monitor copy chosen, a video on the wall still gets the words on air
+      const slide = bgWall.mirror || bgWall.words ? bgWall.slide : { text: '', ref: '' };
       window.BSPDesktop.sendToWall({ type: 'WALL_WORDS', text: slide.text, ref: slide.ref, x: bgWall.wordsX, y: bgWall.wordsY, align: bgWall.align, valign: bgWall.valign, size: bgWall.size, color: bgWall.color, background: bgWall.background });
     }
 
@@ -61,7 +62,7 @@
       const slide = wallSlideFrom(msg);
       if (!slide) return;
       bgWall.slide = slide;
-      if (bgWall.words) pushWallWords();
+      pushWallWords();
     }
 
     // The wall with lyrics and no video is a black screen with the words on it
@@ -97,35 +98,29 @@
       try { return !!(window.BSPDesktop && await window.BSPDesktop.isLedOpen()); } catch (e) { return false; }
     }
 
-    // A verse or lyric going on air takes the LED screen from any video or media sent to it
-    function wallTakeoverFor(msg, state) {
+    // A verse or lyric going on air shows in the window already on the LED screen: over its video or media, or in
+    // the monitor copy. Nothing is closed. Only an empty LED screen gets a window: which one, or '' for none
+    function wallOpenFor(msg, state) {
       const stage = msg && msg.type === 'UPDATE' ? msg.stage : null;
       if (!stage || !(stage.current || (stage.lines && stage.lines.length)) || !state.screenId || state.ledStopped) return '';
-      if (state.mirror) return state.wallOpen || !state.ledOpen ? 'copy' : '';
-      // The wall's own look: its background video stays behind the words, media sent to the wall does not
-      if (!state.words) return '';
-      return state.media || !state.wallOpen ? 'words' : '';
+      if (state.wallOpen || state.ledOpen) return '';
+      if (state.mirror) return 'copy';
+      return state.words ? 'words' : '';
     }
 
-    let wallTakingOver = false;
+    let wallOpening = false;
     async function wallShowWordsNow(msg) {
       const B = window.BSPDesktop;
-      if (!B || wallTakingOver || !bgWall.screenId || bgWall.ledStopped) return;
-      wallTakingOver = true;
+      if (!B || wallOpening || !bgWall.screenId || bgWall.ledStopped) return;
+      wallOpening = true;
       try {
-        const media = typeof streamMedia !== 'undefined' && !!streamMedia.wall;
-        const action = wallTakeoverFor(msg, { screenId: bgWall.screenId, ledStopped: bgWall.ledStopped, mirror: bgWall.mirror, words: bgWall.words, media, wallOpen: await bgWallOpen(), ledOpen: await ledOpen() });
+        const action = wallOpenFor(msg, { screenId: bgWall.screenId, ledStopped: bgWall.ledStopped, mirror: bgWall.mirror, words: bgWall.words, wallOpen: await bgWallOpen(), ledOpen: await ledOpen() });
         if (action && ((await B.getDisplays()) || []).some((s) => String(s.id) === String(bgWall.screenId))) {
-          if (media) streamMedia.wall = '';
           if (action === 'copy') await showLedCopy();
-          else {
-            if (media) await stopBgWall();
-            bgWall.live = true;
-            await openWallForWords();
-          }
+          else { bgWall.live = true; await openWallForWords(); }
         }
-      } catch (e) { console.warn('The LED screen could not be switched to the words', e); }
-      wallTakingOver = false;
+      } catch (e) { console.warn('The LED screen could not be opened for the words', e); }
+      wallOpening = false;
     }
 
     async function showLedCopy() {
@@ -244,7 +239,7 @@
       saveBgWallSettings();
       if (await bgWallOpen()) await B.sendToWall({ type: 'WALL_SRC', urls, fit: bgWall.fit, fade: bgWall.fade });
       else await B.openWall({ displayId: bgWall.screenId, urls, fit: bgWall.fit, fade: bgWall.fade });
-      if (bgWall.words) setTimeout(pushWallWords, 800);
+      setTimeout(pushWallWords, 800);
       renderBackground();
       return true;
     }
@@ -330,7 +325,7 @@
           if (bgWall.desired) await startBgWall(bgWall.desired, { quiet: true });
           else { bgWall.dropped = false; await openWallForWords(); }
           if (wasDropped) showToast('Background screen is back, playing again.');
-        } else if (open && bgWall.words) await pushWallWords();  // a reopened or slow window gets the words
+        } else if (open) await pushWallWords();  // a reopened or slow window gets the words
       } catch (e) { /* the app bridge is not ready */ }
       bgWall.recovering = false;
     }

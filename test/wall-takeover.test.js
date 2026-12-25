@@ -4,20 +4,19 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const src = fs.readFileSync(path.join(__dirname, '../src/renderer/panel/scripts/integrations/background.js'), 'utf8');
-const from = src.indexOf('function wallTakeoverFor');
-const takeover = new Function(src.slice(from, src.indexOf('let wallTakingOver', from)) + 'return wallTakeoverFor;')();
+const from = src.indexOf('function wallOpenFor');
+const openFor = new Function(src.slice(from, src.indexOf('let wallOpening', from)) + 'return wallOpenFor;')();
 const verse = { type: 'UPDATE', stage: { current: 'verse' } };
-const state = { screenId: '1', ledStopped: false, mirror: true, words: true, media: false, wallOpen: false, ledOpen: true };
+const state = { screenId: '1', ledStopped: false, mirror: true, words: true, wallOpen: false, ledOpen: false };
 
-test('words on air cut a video on the LED screen', () => {
-  assert.equal(takeover(verse, { ...state, wallOpen: true, ledOpen: false }), 'copy');
-  assert.equal(takeover(verse, { ...state, ledOpen: false }), 'copy');
-  assert.equal(takeover(verse, { ...state, mirror: false, media: true, wallOpen: true }), 'words');
+test('an empty LED screen gets a window when words go on air', () => {
+  assert.equal(openFor(verse, state), 'copy');
+  assert.equal(openFor(verse, { ...state, mirror: false }), 'words');
 });
 
-test('the LED screen is left alone when it shows the words, was stopped, or nothing went on air', () => {
-  assert.equal(takeover(verse, state), '');
-  assert.equal(takeover(verse, { ...state, ledStopped: true, ledOpen: false }), '');
-  assert.equal(takeover(verse, { ...state, mirror: false, wallOpen: true }), '');
-  assert.equal(takeover({ type: 'UPDATE', bgVideoLoop: true }, { ...state, wallOpen: true }), '');
+test('a window already on the LED screen is never replaced', () => {
+  assert.equal(openFor(verse, { ...state, wallOpen: true }), '');
+  assert.equal(openFor(verse, { ...state, ledOpen: true }), '');
+  assert.equal(openFor(verse, { ...state, ledStopped: true }), '');
+  assert.equal(openFor({ type: 'UPDATE', bgVideoLoop: true }, state), '');
 });

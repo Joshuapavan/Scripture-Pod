@@ -99,7 +99,8 @@ commit that edits a file in `.github/workflows`, so such a push builds but publi
 - **LED screen:** choose it under Wall/LED and, with **The LED screen is a copy of the monitor** ticked,
   it shows the same words, background, looping video, alignment, fonts, clock and lyrics position. Untick
   it to give the wall its own look: its own video or colour behind the words, with alignment, size, colour
-  and position sliders. It needs a screen of its own.
+  and position sliders. It needs a screen of its own. A verse or lyric projected while a
+  video or media plays there shows on top of it, in the same window.
 - **Stream feed:** a second, opaque output for a capture card, filled with a key colour
   (black for Luma Key, green for Chroma Key).
 - **Browser source:** the app serves the display page on your network. In OBS add a Browser

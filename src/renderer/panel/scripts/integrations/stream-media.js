@@ -245,6 +245,8 @@
         await B.openWall({ displayId: bgWall.screenId, urls: [url], fit: streamMedia.fit, fade: 0 });
       }
       streamMedia.wall = id;
+      // Media starts clean; the next verse or lyric projected shows on top of it
+      if (typeof bgWall !== 'undefined') { bgWall.slide = { text: '', ref: '' }; await pushWallWords(); }
       renderMedia();
       if (typeof renderBackground === 'function') { const h = document.getElementById('background-view'); if (h) h.dataset.sig = ''; }
       return true;
