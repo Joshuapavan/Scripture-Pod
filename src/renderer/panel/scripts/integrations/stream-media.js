@@ -230,6 +230,9 @@
       const url = await streamMediaUrl(item);
       if (!url) { showToast(streamMedia.missing[id] || 'That could not be played'); renderMedia(); return false; }
       const B = window.BSPDesktop;
+      // Media takes the LED screen from the monitor copy until words go on air again
+      if (typeof bgWall !== 'undefined' && bgWall.ledLive) await hideLedCopy();
+      if (typeof bgWall !== 'undefined') bgWall.ledStopped = false;
       // The wall belongs to this item now, not to the background playlist
       if (typeof bgWall !== 'undefined') { bgWall.desired = null; bgWall.playingIds = []; bgWall.playingId = ''; bgWall.url = ''; bgWall.blank = false; bgWall.playingName = 'Media: ' + item.name; bgWall.dropped = false; }
       if (await bgWallOpen()) {

@@ -11,7 +11,7 @@
   iframe { position: fixed; left: 50%; top: 50%; width: 1920px; height: 1080px; border: 0; background: #000; display: none; transform-origin: center; transform: translate(-50%, -50%) scale(var(--page-scale, 1)); }
   html.sp-blank video, html.sp-blank iframe, html.sp-blank #words { visibility: hidden; }
   /* The words on screen, over the video, when "Show lyrics on the wall" is on. Moved by the X and Y sliders */
-  #words { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 5vw; box-sizing: border-box; text-align: center; color: #fff; font: 700 9vh/1.25 system-ui, sans-serif; text-shadow: 0 0.04em 0.2em rgba(0, 0, 0, 0.9), 0 0 0.6em rgba(0, 0, 0, 0.6); white-space: pre-wrap; pointer-events: none; }
+  #words { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 5vh 5vw; box-sizing: border-box; text-align: center; color: #fff; font: 700 9vh/1.25 system-ui, sans-serif; text-shadow: 0 0.04em 0.2em rgba(0, 0, 0, 0.9), 0 0 0.6em rgba(0, 0, 0, 0.6); white-space: pre-wrap; pointer-events: none; }
   #words small { font-size: 0.5em; margin-top: 0.6em; font-weight: 600; }
 </style>
 </head>
@@ -97,8 +97,16 @@
     if (d.text && d.ref) { var r = document.createElement('small'); r.textContent = d.ref; W.appendChild(r); }
     var pct = function (v) { return Math.max(-50, Math.min(50, Number(v) || 0)); };
     W.style.translate = pct(d.x) + 'vw ' + pct(d.y) + 'vh';
+    var side = d.align === 'left' || d.align === 'right' ? d.align : 'center';
+    W.style.textAlign = side;
+    W.style.alignItems = side === 'left' ? 'flex-start' : side === 'right' ? 'flex-end' : 'center';
+    W.style.justifyContent = d.valign === 'top' ? 'flex-start' : d.valign === 'bottom' ? 'flex-end' : 'center';
+    var colour = function (v, fallback) { return /^#[0-9a-f]{6}$/i.test(v || '') ? v : fallback; };
+    W.style.color = colour(d.color, '#ffffff');
+    // Shows when no video is playing
+    document.documentElement.style.background = document.body.style.background = colour(d.background, '#000000');
     // Long verses get smaller text until they fit the screen
-    var size = 9;
+    var size = 9 * Math.max(50, Math.min(200, Number(d.size) || 100)) / 100;
     W.style.fontSize = size + 'vh';
     while (size > 3 && W.scrollHeight > W.clientHeight) { size -= 0.5; W.style.fontSize = size + 'vh'; }
   }

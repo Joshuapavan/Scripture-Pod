@@ -223,6 +223,10 @@ pub fn handle(app: &AppHandle, state: &Arc<AppState>, name: &str, label: &str, b
         }
         "registerMediaFile" => register_media_file(state, arg["path"].as_str().unwrap_or("")),
         "openWall" => { windows::open_wall(app, &arg); json!({"ok": true}) }
+        "openLed" => { windows::open_led(app, &arg); json!({"ok": true}) }
+        "closeLed" => { windows::close(app, "led", true); json!({"ok": true}) }
+        "isLedOpen" => json!(app.get_webview_window("led").is_some()),
+        "sendToLed" => json!({"ok": windows::post_to_window(app, "led", &arg)}),
         "closeWall" => { windows::close(app, "wall", true); json!({"ok": true}) }
         "isWallOpen" => json!(app.get_webview_window("wall").is_some()),
         "sendToWall" => json!({"ok": windows::post_to_window(app, "wall", &arg)}),
@@ -464,7 +468,7 @@ pub fn handle(app: &AppHandle, state: &Arc<AppState>, name: &str, label: &str, b
             println!("[page:{}] {}", label, arg);
             json!(true)
         }
-        "outputReady" => { if label == "output" || label == "feed" { windows::emit_main(app, "output-ready"); } json!(true) }
+        "outputReady" => { if label == "output" || label == "feed" || label == "led" { windows::emit_main(app, "output-ready"); } json!(true) }
         _ => err("unknown call"),
     }
 }
