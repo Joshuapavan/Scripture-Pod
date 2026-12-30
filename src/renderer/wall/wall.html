@@ -16,6 +16,10 @@
   html.sp-monitor #mon { visibility: visible; }
   /* Words over the video: the monitor's view without its background, only while there are words */
   html.sp-over #mon { visibility: visible; background: transparent; }
+  /* A Bible verse in the LED's own look: the background set for Bible (from the monitor's view, its text hidden),
+     with the LED's words over it */
+  html.sp-verse #mon { visibility: visible; }
+  html.sp-verse #words { z-index: 4; }
   html.sp-blank #mon { visibility: hidden; }
   html.sp-monitor #a, html.sp-monitor #b, html.sp-monitor #f, html.sp-monitor #words { visibility: hidden; }
   /* The words on screen, over the video, when "Show lyrics on the wall" is on. Moved by the X and Y sliders */
@@ -105,7 +109,11 @@
     W.textContent = d.text || '';
     if (d.text && d.ref) { var r = document.createElement('small'); r.textContent = d.ref; W.appendChild(r); }
     var pct = function (v) { return Math.max(-50, Math.min(50, Number(v) || 0)); };
-    W.style.translate = pct(d.x) + 'vw ' + pct(d.y) + 'vh';
+    W.style.translate = '';
+    // Only song lyrics are repositioned; a Bible verse (it has a reference) stays where Align and Height put it
+    if (d.ref) d = Object.assign({}, d, { x: 0, y: 0, width: 90 });
+    var width = Math.max(30, Math.min(100, Number(d.width) || 90));
+    W.style.paddingLeft = W.style.paddingRight = (100 - width) / 2 + 'vw';
     var side = d.align === 'left' || d.align === 'right' ? d.align : 'center';
     W.style.textAlign = side;
     W.style.alignItems = side === 'left' ? 'flex-start' : side === 'right' ? 'flex-end' : 'center';
@@ -119,21 +127,33 @@
     var size = 9 * Math.max(50, Math.min(200, Number(d.size) || 100)) / 100;
     W.style.fontSize = size + 'vh';
     while (size > 3 && W.scrollHeight > W.clientHeight) { size -= 0.5; W.style.fontSize = size + 'vh'; }
+    // Moved as asked, but never so far that words leave the screen
+    var range = document.createRange(); range.selectNodeContents(W);
+    var box = range.getBoundingClientRect();
+    var keep = function (v, low, high) { return box.width && low <= high ? Math.max(low, Math.min(high, v)) : v; };
+    W.style.translate = keep(pct(d.x) * innerWidth / 100, -box.left, innerWidth - box.right) + 'px ' + keep(pct(d.y) * innerHeight / 100, -box.top, innerHeight - box.bottom) + 'px';
   }
 
   // The monitor view is loaded once and then kept up to date, also while a video is showing, so switching is instant
-  var M = document.getElementById('mon'), monitorReady = false, monitorAsked = false, onAir = null, over = false;
+  var M = document.getElementById('mon'), monitorReady = false, monitorAsked = false, onAir = null, over = false, verseWords = false;
   // Asks the panel for what is on air, the first time the view is shown (asking earlier would cover a video)
   function askForWords() {
-    if (monitorAsked || !monitorReady || !(over || document.documentElement.classList.contains('sp-monitor'))) return;
+    if (monitorAsked || !monitorReady || !(over || verseWords || document.documentElement.classList.contains('sp-monitor'))) return;
     monitorAsked = true;
     if (window.BSPDesktop) window.BSPDesktop.wallMonitorReady();
   }
   // Over a video the view is see-through, and shown only while there are words
   function paintOver() {
     var doc = monitorReady && M.contentDocument;
-    if (doc) doc.documentElement.classList.toggle('sp-over', over);
+    var stage = onAir && (onAir.stage || (onAir.state && onAir.state.payload && onAir.state.payload.stage));
+    // a verse (it has a reference) keeps the Bible background; only lyrics go over the video
+    var seeThrough = over && !(stage && stage.ref);
+    if (doc) {
+      doc.documentElement.classList.toggle('sp-over', seeThrough);
+      doc.documentElement.classList.toggle('sp-bgonly', verseWords);
+    }
     document.documentElement.classList.toggle('sp-over', over && !!onAir);
+    document.documentElement.classList.toggle('sp-verse', verseWords);
   }
   function setOver(on) {
     if (on) showMonitor(false);
@@ -145,7 +165,7 @@
     if (!M.getAttribute('src')) return;
     monitorReady = true;
     var css = M.contentDocument.createElement('style');
-    css.textContent = 'html.sp-over body, html.sp-over body.display-full-mode { background: transparent !important; } html.sp-over #bg-layer, html.sp-over #bg-layer-crossfade { display: none !important; }';
+    css.textContent = 'html.sp-over body, html.sp-over body.display-full-mode { background: transparent !important; } html.sp-over #bg-layer, html.sp-over #bg-layer-crossfade { display: none !important; } html.sp-bgonly #display-container, html.sp-bgonly #monitor-clock, html.sp-bgonly #name-role-overlay, html.sp-bgonly #social-engagement-overlay { visibility: hidden !important; }';
     M.contentDocument.head.appendChild(css);
     paintOver();
     // words projected while the view was still loading
@@ -180,7 +200,12 @@
     else if (d.type === 'WALL_HTML') showPage(d.encoded ? decodeURIComponent(d.url) : d.url, !!d.trusted);
     else if (d.type === 'WALL_FIT') setFit(d.fit);
     else if (d.type === 'WALL_STOP') { showPage(''); start([], d.fit, 0); }
-    else if (d.type === 'WALL_WORDS') showWords(d);
+    else if (d.type === 'WALL_WORDS') {
+      showWords(d);
+      verseWords = !!(d.text && d.ref);
+      paintOver();
+      askForWords();
+    }
     else if (d.type === 'BLANK_SCREEN') document.documentElement.classList.toggle('sp-blank', !!d.on);
   });
   once = q.get('once') === '1';

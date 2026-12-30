@@ -18,7 +18,7 @@
       ledStopped: false,
       // how the words look on the wall, as the monitors have it
       align: 'center', valign: 'center', size: 100, color: '#ffffff', background: '#000000', wordsX: 0, wordsY: 0, slide: { text: '', ref: '' },
-      font: '',
+      font: '', width: 90,
       // runtime
       desired: null, playingIds: [], playingId: '', playingName: '', url: '', blank: false, dropped: false, urls: {}, missing: {}
     };
@@ -27,13 +27,13 @@
     function saveBgVideos(list) { try { localStorage.setItem(BG_VIDEOS_KEY, JSON.stringify(list)); } catch (e) { /* storage unavailable */ } }
     try {
       const saved = JSON.parse(localStorage.getItem(BG_WALL_KEY) || '{}');
-      ['fit', 'fade', 'screenId', 'playlist', 'last', 'autostart', 'words', 'wordsX', 'wordsY', 'align', 'valign', 'size', 'color', 'background', 'mirror', 'over', 'font'].forEach((k) => { if (saved[k] != null) bgWall[k] = saved[k]; });
+      ['fit', 'fade', 'screenId', 'playlist', 'last', 'autostart', 'words', 'wordsX', 'wordsY', 'align', 'valign', 'size', 'color', 'background', 'mirror', 'over', 'font', 'width'].forEach((k) => { if (saved[k] != null) bgWall[k] = saved[k]; });
       // the LED became its own output: a copy of the monitor saved before that is not carried over
       if (saved.v !== 2) bgWall.mirror = false;
     } catch (e) { /* defaults */ }
     function saveBgWallSettings() {
       try {
-        localStorage.setItem(BG_WALL_KEY, JSON.stringify({ v: 2, font: bgWall.font, fit: bgWall.fit, fade: bgWall.fade, screenId: bgWall.screenId, playlist: bgWall.playlist, last: bgWall.last, autostart: bgWall.autostart, words: bgWall.words, wordsX: bgWall.wordsX, wordsY: bgWall.wordsY, align: bgWall.align, valign: bgWall.valign, size: bgWall.size, color: bgWall.color, background: bgWall.background, mirror: bgWall.mirror, over: bgWall.over }));
+        localStorage.setItem(BG_WALL_KEY, JSON.stringify({ v: 2, width: bgWall.width, font: bgWall.font, fit: bgWall.fit, fade: bgWall.fade, screenId: bgWall.screenId, playlist: bgWall.playlist, last: bgWall.last, autostart: bgWall.autostart, words: bgWall.words, wordsX: bgWall.wordsX, wordsY: bgWall.wordsY, align: bgWall.align, valign: bgWall.valign, size: bgWall.size, color: bgWall.color, background: bgWall.background, mirror: bgWall.mirror, over: bgWall.over }));
       } catch (e) { /* storage unavailable */ }
     }
 
@@ -60,7 +60,7 @@
       if (!(await bgWallOpen())) return;
       // With the monitor copy chosen the words come only with the monitor's view, never on top of a video
       const slide = !bgWall.mirror && bgWall.words ? bgWall.slide : { text: '', ref: '' };
-      window.BSPDesktop.sendToWall({ type: 'WALL_WORDS', text: slide.text, ref: slide.ref, x: bgWall.wordsX, y: bgWall.wordsY, align: bgWall.align, valign: bgWall.valign, size: bgWall.size, color: bgWall.color, background: bgWall.background, font: bgWall.font });
+      window.BSPDesktop.sendToWall({ type: 'WALL_WORDS', text: slide.text, ref: slide.ref, x: bgWall.wordsX, y: bgWall.wordsY, align: bgWall.align, valign: bgWall.valign, size: bgWall.size, color: bgWall.color, background: bgWall.background, font: bgWall.font, width: bgWall.width });
       window.BSPDesktop.sendToWall({ type: 'WALL_OVER', on: !!(bgWall.mirror && bgWall.over && bgWall.desired) });
     }
 
@@ -88,7 +88,8 @@
     }
 
     function setWallLook(key, value) {
-      bgWall[key] = key === 'size' ? Math.max(50, Math.min(200, Number(value) || 100)) : String(value);
+      bgWall[key] = key === 'size' ? Math.max(50, Math.min(200, Number(value) || 100))
+        : key === 'width' ? Math.max(30, Math.min(100, Number(value) || 90)) : String(value);
       saveBgWallSettings();
       pushWallWords();
     }
@@ -215,6 +216,40 @@
       renderBackground();
     }
     setInterval(syncLedButton, 1500);
+
+    // A small picture of the LED screen: drag the block (or use the arrow keys) to place the lyrics
+    function wallPlacePad(onMove) {
+      const pad = document.createElement('div');
+      pad.tabIndex = 0;
+      pad.setAttribute('role', 'application');
+      pad.setAttribute('aria-label', 'Lyrics position on the LED. Drag, or use the arrow keys.');
+      pad.style.cssText = 'position:relative;width:320px;max-width:100%;aspect-ratio:16/9;background:#000;border:1px solid #666;border-radius:6px;overflow:hidden;cursor:move;touch-action:none;';
+      const block = document.createElement('div');
+      block.textContent = 'Lyrics';
+      block.style.cssText = 'position:absolute;transform:translate(-50%,-50%);padding:6px 14px;border:1px dashed #fff;border-radius:4px;color:#fff;font-size:12px;white-space:nowrap;pointer-events:none;';
+      pad.appendChild(block);
+      // where the words sit before they are moved
+      const base = () => ({ x: { left: 25, right: 75 }[bgWall.align] || 50, y: { top: 15, bottom: 85 }[bgWall.valign] || 50 });
+      const draw = () => { const b = base(); block.style.left = (b.x + bgWall.wordsX) + '%'; block.style.top = (b.y + bgWall.wordsY) + '%'; };
+      const move = (x, y) => { setWallWordsPosition('x', x); setWallWordsPosition('y', y); draw(); if (onMove) onMove(); };
+      const toPointer = (e) => {
+        const r = pad.getBoundingClientRect();
+        const b = base();
+        move((e.clientX - r.left) / r.width * 100 - b.x, (e.clientY - r.top) / r.height * 100 - b.y);
+      };
+      pad.onpointerdown = (e) => { pad.setPointerCapture(e.pointerId); pad.focus(); toPointer(e); };
+      pad.onpointermove = (e) => { if (pad.hasPointerCapture(e.pointerId)) toPointer(e); };
+      pad.onkeydown = (e) => {
+        const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        e.stopPropagation();  // the arrow keys also move slides
+        move(bgWall.wordsX + step[0], bgWall.wordsY + step[1]);
+      };
+      draw();
+      pad.draw = draw;
+      return pad;
+    }
 
     async function bgVideoUrl(item) {
       if (bgWall.urls[item.id]) return bgWall.urls[item.id];
@@ -419,6 +454,7 @@
       const list = loadBgVideos();
       const sig = JSON.stringify([open, led, bgWall.font, bgWall.mirror, bgWall.over, bgWall.playingIds, bgWall.blank, bgWall.fit, bgWall.fade, bgWall.screenId, bgWall.playlist, bgWall.autostart, bgWall.dropped, bgWall.words, screens.map((s) => s.id + s.label), list.map((x) => x.id), Object.keys(bgWall.missing)]);
       if (host.dataset.sig === sig) return;
+      // a control in use is left alone; the position picture does not count, its settings change from the lists
       if (host.contains(document.activeElement) && (document.activeElement.tagName === 'SELECT' || ['range', 'color'].includes(document.activeElement.type))) return;
       host.dataset.sig = sig;
 
@@ -507,7 +543,7 @@
           const s = mk('select');
           options.forEach(([v, l]) => s.appendChild(new Option(l, v)));
           s.value = String(bgWall[key]);
-          s.onchange = () => setWallLook(key, s.value);
+          s.onchange = () => { setWallLook(key, s.value); const h = document.getElementById('background-view'); h.dataset.sig = ''; s.blur(); renderBackground(); };
           return s;
         };
         const colour = (key) => {
@@ -516,6 +552,7 @@
           i.oninput = () => setWallLook(key, i.value);
           return i;
         };
+        // the picture follows Align and Height
         field('Align', choice('align', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']]));
         field('Height', choice('valign', [['top', 'Top'], ['center', 'Middle'], ['bottom', 'Bottom']]));
         const fonts = document.getElementById('font-family');
@@ -526,18 +563,28 @@
         wall.appendChild(look);
         if (!open) wall.appendChild(mk('p', 'bg-note', 'Choose the LED screen above to show verses and lyrics on it.'));
         const place = mk('div', 'bg-controls');
-        [['x', 'Left / right (X)', bgWall.wordsX], ['y', 'Up / down (Y)', bgWall.wordsY]].forEach(([axis, label, value]) => {
+        const ranges = {};
+        const pad = wallPlacePad(() => { ranges.x.value = String(bgWall.wordsX); ranges.y.value = String(bgWall.wordsY); });
+        [['x', 'Left / right (X)', bgWall.wordsX], ['y', 'Up / down (Y)', bgWall.wordsY], ['width', 'Text width', bgWall.width]].forEach(([axis, label, value]) => {
           const row = mk('label', 'bg-auto', label + ' ');
           const range = document.createElement('input');
-          range.type = 'range'; range.min = '-50'; range.max = '50'; range.step = '1'; range.value = String(value);
-          range.oninput = () => setWallWordsPosition(axis, range.value);
+          range.type = 'range'; range.step = '1';
+          range.min = axis === 'width' ? '30' : '-50'; range.max = axis === 'width' ? '100' : '50';
+          range.value = String(value);
+          range.oninput = () => {
+            if (axis === 'width') setWallLook('width', range.value);
+            else { setWallWordsPosition(axis, range.value); pad.draw(); }
+          };
+          ranges[axis] = range;
           row.appendChild(range);
           place.appendChild(row);
         });
-        place.appendChild(btn('Reset position', 'Centre the lyrics', () => {
-          setWallWordsPosition('x', 0); setWallWordsPosition('y', 0);
-          place.querySelectorAll('input').forEach((i) => { i.value = '0'; });
+        place.appendChild(btn('Reset position', 'Centre the lyrics at the usual width', () => {
+          setWallWordsPosition('x', 0); setWallWordsPosition('y', 0); setWallLook('width', 90);
+          ranges.x.value = '0'; ranges.y.value = '0'; ranges.width.value = '90'; pad.draw();
         }));
+        wall.appendChild(mk('p', 'bg-note', 'Drag the block to move song lyrics on the LED. Bible verses are not moved.'));
+        wall.appendChild(pad);
         wall.appendChild(place);
       }
       host.appendChild(wall);
