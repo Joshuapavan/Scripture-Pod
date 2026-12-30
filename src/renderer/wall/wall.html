@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Scripture Pod background</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
 <style>
   html, body { margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden; cursor: none; }
   video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; opacity: 0; transition: opacity var(--fade, 0s) linear; }
@@ -110,6 +111,7 @@
     W.style.alignItems = side === 'left' ? 'flex-start' : side === 'right' ? 'flex-end' : 'center';
     W.style.justifyContent = d.valign === 'top' ? 'flex-start' : d.valign === 'bottom' ? 'flex-end' : 'center';
     var colour = function (v, fallback) { return /^#[0-9a-f]{6}$/i.test(v || '') ? v : fallback; };
+    W.style.fontFamily = /^[\w\s'",-]+$/.test(d.font || '') ? d.font : 'system-ui, sans-serif';
     W.style.color = colour(d.color, '#ffffff');
     // Shows when no video is playing
     document.documentElement.style.background = document.body.style.background = colour(d.background, '#000000');

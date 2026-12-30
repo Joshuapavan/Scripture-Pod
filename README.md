@@ -96,11 +96,10 @@ commit that edits a file in `.github/workflows`, so such a push builds but publi
   Monitor link (12 or 24 hour, any corner). The live display never shows it.
 - **Monitor lyrics position:** Outputs, Monitor lyrics position moves the words left, right, up or
   down on the main screen output window and every Monitor link. The background stays where it is.
-- **LED screen:** choose it under Wall/LED and, with **The LED screen is a copy of the monitor** ticked, With **Keep the LED video playing behind the words** ticked (the default), a video playing on the LED from the Wall/LED tab stays on: projected words appear over it, and with nothing projected only the video shows.
-  it shows the same words, background, looping video, alignment, fonts, clock and lyrics position. Untick
-  it to give the wall its own look: its own video or colour behind the words, with alignment, size, colour
-  and position sliders. It needs a screen of its own. A verse or lyric projected while a
-  video or media plays there takes over in the same window, with the background set for it.
+- **LED screen:** an output of its own. Choose its screen on the **Wall/LED** tab, then open or close it with the
+  **LED** button next to **Monitor**. It has its own background video or colour, font, text size, colour,
+  alignment and position; changing the Monitor does not change it. Projected words appear over the LED video, and
+  with nothing projected only the video shows. Tick **Copy the look of the Monitor** to have it match the Monitor.
 - **Stream feed:** a second, opaque output for a capture card, filled with a key colour
   (black for Luma Key, green for Chroma Key).
 - **Browser source:** the app serves the display page on your network. In OBS add a Browser

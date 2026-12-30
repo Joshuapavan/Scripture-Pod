@@ -11,13 +11,14 @@
       // the box ticked or something played), so the window is kept open; the position is a % of the screen
       words: true, live: false,
       // mirror: the chosen screen is a copy of the monitor (else the wall's own look). ledLive: that copy is showing
-      mirror: true, ledLive: false,
+      mirror: false, ledLive: false,
       // over: a video playing on the LED keeps playing when words go on air, with the monitor's words over it
       over: true,
       // Stop was pressed for the LED screen: projecting does not reopen it in this run
       ledStopped: false,
       // how the words look on the wall, as the monitors have it
       align: 'center', valign: 'center', size: 100, color: '#ffffff', background: '#000000', wordsX: 0, wordsY: 0, slide: { text: '', ref: '' },
+      font: '',
       // runtime
       desired: null, playingIds: [], playingId: '', playingName: '', url: '', blank: false, dropped: false, urls: {}, missing: {}
     };
@@ -26,11 +27,13 @@
     function saveBgVideos(list) { try { localStorage.setItem(BG_VIDEOS_KEY, JSON.stringify(list)); } catch (e) { /* storage unavailable */ } }
     try {
       const saved = JSON.parse(localStorage.getItem(BG_WALL_KEY) || '{}');
-      ['fit', 'fade', 'screenId', 'playlist', 'last', 'autostart', 'words', 'wordsX', 'wordsY', 'align', 'valign', 'size', 'color', 'background', 'mirror', 'over'].forEach((k) => { if (saved[k] != null) bgWall[k] = saved[k]; });
+      ['fit', 'fade', 'screenId', 'playlist', 'last', 'autostart', 'words', 'wordsX', 'wordsY', 'align', 'valign', 'size', 'color', 'background', 'mirror', 'over', 'font'].forEach((k) => { if (saved[k] != null) bgWall[k] = saved[k]; });
+      // the LED became its own output: a copy of the monitor saved before that is not carried over
+      if (saved.v !== 2) bgWall.mirror = false;
     } catch (e) { /* defaults */ }
     function saveBgWallSettings() {
       try {
-        localStorage.setItem(BG_WALL_KEY, JSON.stringify({ fit: bgWall.fit, fade: bgWall.fade, screenId: bgWall.screenId, playlist: bgWall.playlist, last: bgWall.last, autostart: bgWall.autostart, words: bgWall.words, wordsX: bgWall.wordsX, wordsY: bgWall.wordsY, align: bgWall.align, valign: bgWall.valign, size: bgWall.size, color: bgWall.color, background: bgWall.background, mirror: bgWall.mirror, over: bgWall.over }));
+        localStorage.setItem(BG_WALL_KEY, JSON.stringify({ v: 2, font: bgWall.font, fit: bgWall.fit, fade: bgWall.fade, screenId: bgWall.screenId, playlist: bgWall.playlist, last: bgWall.last, autostart: bgWall.autostart, words: bgWall.words, wordsX: bgWall.wordsX, wordsY: bgWall.wordsY, align: bgWall.align, valign: bgWall.valign, size: bgWall.size, color: bgWall.color, background: bgWall.background, mirror: bgWall.mirror, over: bgWall.over }));
       } catch (e) { /* storage unavailable */ }
     }
 
@@ -57,7 +60,7 @@
       if (!(await bgWallOpen())) return;
       // With the monitor copy chosen the words come only with the monitor's view, never on top of a video
       const slide = !bgWall.mirror && bgWall.words ? bgWall.slide : { text: '', ref: '' };
-      window.BSPDesktop.sendToWall({ type: 'WALL_WORDS', text: slide.text, ref: slide.ref, x: bgWall.wordsX, y: bgWall.wordsY, align: bgWall.align, valign: bgWall.valign, size: bgWall.size, color: bgWall.color, background: bgWall.background });
+      window.BSPDesktop.sendToWall({ type: 'WALL_WORDS', text: slide.text, ref: slide.ref, x: bgWall.wordsX, y: bgWall.wordsY, align: bgWall.align, valign: bgWall.valign, size: bgWall.size, color: bgWall.color, background: bgWall.background, font: bgWall.font });
       window.BSPDesktop.sendToWall({ type: 'WALL_OVER', on: !!(bgWall.mirror && bgWall.over && bgWall.desired) });
     }
 
@@ -186,6 +189,32 @@
       await pushWallWords();
       renderBackground();
     }
+
+    // The LED button beside Monitor: opens or closes the LED output
+    async function syncLedButton() {
+      const b = document.getElementById('lyrics-output-led-btn');
+      if (!b) return;
+      const open = await bgWallOpen();
+      b.classList.toggle('active', open);
+      b.setAttribute('aria-pressed', open ? 'true' : 'false');
+    }
+    async function toggleLedOutput() {
+      if (await bgWallOpen()) { bgWall.ledStopped = true; await stopBgWall(); }
+      else {
+        const screens = (window.BSPDesktop && await window.BSPDesktop.getDisplays()) || [];
+        if (!screens.some((s) => String(s.id) === String(bgWall.screenId))) {
+          showToast('Choose the LED screen first');
+          openBackgroundWorkspace();
+          return;
+        }
+        bgWall.ledStopped = false; bgWall.live = true;
+        if (bgWall.mirror) await showLedCopy();
+        else if (!(bgWall.last.length && await startBgWall(bgWall.last, { quiet: true }))) await openWallForWords();
+      }
+      await syncLedButton();
+      renderBackground();
+    }
+    setInterval(syncLedButton, 1500);
 
     async function bgVideoUrl(item) {
       if (bgWall.urls[item.id]) return bgWall.urls[item.id];
@@ -388,7 +417,7 @@
       let screens = [];
       try { screens = (B && B.getDisplays ? await B.getDisplays() : []) || []; } catch (e) { /* no screens */ }
       const list = loadBgVideos();
-      const sig = JSON.stringify([open, led, bgWall.mirror, bgWall.over, bgWall.playingIds, bgWall.blank, bgWall.fit, bgWall.fade, bgWall.screenId, bgWall.playlist, bgWall.autostart, bgWall.dropped, bgWall.words, screens.map((s) => s.id + s.label), list.map((x) => x.id), Object.keys(bgWall.missing)]);
+      const sig = JSON.stringify([open, led, bgWall.font, bgWall.mirror, bgWall.over, bgWall.playingIds, bgWall.blank, bgWall.fit, bgWall.fade, bgWall.screenId, bgWall.playlist, bgWall.autostart, bgWall.dropped, bgWall.words, screens.map((s) => s.id + s.label), list.map((x) => x.id), Object.keys(bgWall.missing)]);
       if (host.dataset.sig === sig) return;
       if (host.contains(document.activeElement) && (document.activeElement.tagName === 'SELECT' || ['range', 'color'].includes(document.activeElement.type))) return;
       host.dataset.sig = sig;
@@ -453,7 +482,7 @@
       const copyBox = document.createElement('input');
       copyBox.type = 'checkbox'; copyBox.checked = bgWall.mirror;
       copyBox.onchange = () => setWallMirror(copyBox.checked);
-      copy.append(copyBox, document.createTextNode(' The LED screen is a copy of the monitor'));
+      copy.append(copyBox, document.createTextNode(' Copy the look of the Monitor instead of the LED\'s own'));
       wall.appendChild(copy);
       if (bgWall.mirror) {
         const over = mk('label', 'bg-auto');
@@ -489,6 +518,8 @@
         };
         field('Align', choice('align', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']]));
         field('Height', choice('valign', [['top', 'Top'], ['center', 'Middle'], ['bottom', 'Bottom']]));
+        const fonts = document.getElementById('font-family');
+        field('Font', choice('font', [['', 'System'], ...Array.from(fonts ? fonts.options : []).map((o) => [o.value, o.textContent.trim()])]));
         field('Text size', choice('size', [['60', '60%'], ['80', '80%'], ['100', '100%'], ['125', '125%'], ['150', '150%'], ['200', '200%']]));
         field('Text colour', colour('color'));
         field('Background colour', colour('background'));
