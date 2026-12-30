@@ -19,3 +19,23 @@ test('messages without words leave the wall as it is', () => {
   assert.equal(wallSlideFrom({ type: 'UPDATE', bgVideoLoop: true }), null);
   assert.equal(wallSlideFrom({ type: 'CLOCK' }), null);
 });
+
+const pushFrom = src.indexOf('async function pushWallWords');
+const pushBody = src.slice(pushFrom, src.indexOf('function sendWallWords', from));
+
+async function wordsSent(wall) {
+  const sent = [];
+  const window = { BSPDesktop: { sendToWall: (m) => sent.push(m) } };
+  const push = new Function('window', 'bgWall', 'bgWallOpen', pushBody + 'return pushWallWords;')(window, wall, async () => true);
+  await push();
+  return sent[0].text;
+}
+
+test('a monitor copy never has words drawn over its video', async () => {
+  assert.equal(await wordsSent({ mirror: true, words: true, slide: { text: 'verse' } }), '');
+});
+
+test("the wall's own look shows the words only when they are switched on", async () => {
+  assert.equal(await wordsSent({ mirror: false, words: true, slide: { text: 'verse' } }), 'verse');
+  assert.equal(await wordsSent({ mirror: false, words: false, slide: { text: 'verse' } }), '');
+});

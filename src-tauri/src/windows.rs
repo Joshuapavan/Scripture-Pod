@@ -232,9 +232,14 @@ pub fn open_stage(app: &AppHandle, opts: &Value) {
     if let Ok(win) = built { place_on_screen(app, &win, display_id(opts).as_deref()); watch_closed(app, &win, "stage"); }
 }
 
-// The background wall: a full screen window that only plays the chosen video, looping and silent
+// The screen the wall window was last put on
+static WALL_SCREEN: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+// The background wall: a full screen window for videos and the monitor's view. Once open it is never closed to
+// change what it shows: it is moved if another screen is asked for, and the new video or page is sent into it
 pub fn open_wall(app: &AppHandle, opts: &Value) {
-    close(app, "wall", true);
+    let screen = display_id(opts);
+    let moved = WALL_SCREEN.lock().map(|mut s| std::mem::replace(&mut *s, screen.clone()) != screen).unwrap_or(false);
     let (x, y, w, h) = bounds(app, display_id(opts).as_deref());
     let fit = if opts["fit"].as_str() == Some("contain") { "contain" } else { "cover" };
     // One address, or several separated by commas (a playlist)
@@ -244,6 +249,22 @@ pub fn open_wall(app: &AppHandle, opts: &Value) {
     let kind = if opts["kind"].as_str() == Some("html") { "html" } else { "video" };
     let once = if opts["once"].as_bool() == Some(true) { 1 } else { 0 };
     let trusted = if opts["trusted"].as_bool() == Some(true) { 1 } else { 0 };
+    if let Some(win) = app.get_webview_window("wall") {
+        if moved {
+            let _ = win.set_fullscreen(false);
+            let _ = win.set_position(tauri::LogicalPosition::new(x, y));
+            let _ = win.set_size(tauri::LogicalSize::new(w, h));
+            let _ = win.set_fullscreen(true);
+            place_on_screen(app, &win, screen.as_deref());
+        }
+        // No address means keep what is showing
+        if !list.is_empty() {
+            let message = if kind == "html" { json!({"type": "WALL_HTML", "url": list, "encoded": true, "trusted": trusted == 1}) }
+                else { json!({"type": "WALL_SRC", "urls": list.split(',').collect::<Vec<_>>(), "fit": fit, "fade": fade, "once": once == 1}) };
+            post_to_window(app, "wall", &message);
+        }
+        return;
+    }
     let query = format!("?fit={}&fade={}&kind={}&once={}&trusted={}&src={}", fit, fade, kind, once, trusted, src);
     let built = builder(app, "wall", page_url("src/renderer/wall/wall.html", &query))
         .title("Scripture Pod background").decorations(false).position(x, y).inner_size(w, h).fullscreen(true).focused(false).build();

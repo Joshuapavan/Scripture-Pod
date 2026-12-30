@@ -11,8 +11,11 @@
   iframe { position: fixed; left: 50%; top: 50%; width: 1920px; height: 1080px; border: 0; background: #000; display: none; transform-origin: center; transform: translate(-50%, -50%) scale(var(--page-scale, 1)); }
   html.sp-blank video, html.sp-blank iframe, html.sp-blank #words { visibility: hidden; }
   /* The monitor's own page, shown in place of the video: words with the background set for them */
-  #mon { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 3; transform: none; display: none; }
-  html.sp-monitor #mon { display: block; }
+  #mon { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 3; transform: none; display: block; visibility: hidden; }
+  html.sp-monitor #mon { visibility: visible; }
+  /* Words over the video: the monitor's view without its background, only while there are words */
+  html.sp-over #mon { visibility: visible; background: transparent; }
+  html.sp-blank #mon { visibility: hidden; }
   html.sp-monitor #a, html.sp-monitor #b, html.sp-monitor #f, html.sp-monitor #words { visibility: hidden; }
   /* The words on screen, over the video, when "Show lyrics on the wall" is on. Moved by the X and Y sliders */
   #words { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 5vh 5vw; box-sizing: border-box; text-align: center; color: #fff; font: 700 9vh/1.25 system-ui, sans-serif; text-shadow: 0 0.04em 0.2em rgba(0, 0, 0, 0.9), 0 0 0.6em rgba(0, 0, 0, 0.6); white-space: pre-wrap; pointer-events: none; }
@@ -117,34 +120,62 @@
   }
 
   // The monitor view is loaded once and then kept up to date, also while a video is showing, so switching is instant
-  var M = document.getElementById('mon'), monitorReady = false, onAir = null;
+  var M = document.getElementById('mon'), monitorReady = false, monitorAsked = false, onAir = null, over = false;
+  // Asks the panel for what is on air, the first time the view is shown (asking earlier would cover a video)
+  function askForWords() {
+    if (monitorAsked || !monitorReady || !(over || document.documentElement.classList.contains('sp-monitor'))) return;
+    monitorAsked = true;
+    if (window.BSPDesktop) window.BSPDesktop.wallMonitorReady();
+  }
+  // Over a video the view is see-through, and shown only while there are words
+  function paintOver() {
+    var doc = monitorReady && M.contentDocument;
+    if (doc) doc.documentElement.classList.toggle('sp-over', over);
+    document.documentElement.classList.toggle('sp-over', over && !!onAir);
+  }
+  function setOver(on) {
+    if (on) showMonitor(false);
+    over = on;
+    paintOver();
+    askForWords();
+  }
+  M.onload = function () {
+    if (!M.getAttribute('src')) return;
+    monitorReady = true;
+    var css = M.contentDocument.createElement('style');
+    css.textContent = 'html.sp-over body, html.sp-over body.display-full-mode { background: transparent !important; } html.sp-over #bg-layer, html.sp-over #bg-layer-crossfade { display: none !important; }';
+    M.contentDocument.head.appendChild(css);
+    paintOver();
+    // words projected while the view was still loading
+    if (onAir) toMonitor(onAir);
+    askForWords();
+  };
+  // Loaded with the window and kept out of sight behind a video, so switching to words is a cut
+  M.src = '../display/display.html?standalone=1&hostMode=standalone';
   function showMonitor(on) {
     document.documentElement.classList.toggle('sp-monitor', on);
     if (!on) return;
     A.pause(); B.pause(); F.style.display = 'none'; F.removeAttribute('src');
-    if (M.getAttribute('src')) return;
-    M.onload = function () {
-      monitorReady = true;
-      // words projected while the view was still loading
-      if (onAir) toMonitor(onAir);
-      if (window.BSPDesktop) window.BSPDesktop.wallMonitorReady();
-    };
-    M.src = '../display/display.html?standalone=1&hostMode=standalone';
+    askForWords();
   }
   function toMonitor(d) {
-    if (d.type === 'UPDATE' && d.stage) onAir = d; else if (d.type === 'CLEAR') onAir = null;
+    if (d.type === 'UPDATE' && d.stage) onAir = d;
+    else if (d.type === 'CLEAR' || (d.type === 'SYNC_STATE' && d.state && d.state.kind === 'clear')) onAir = null;
+    else if (d.type === 'SYNC_STATE' && d.state && d.state.payload && d.state.payload.stage) onAir = d;
     if (monitorReady && M.contentWindow.handleInboundMessage) M.contentWindow.handleInboundMessage(d, 'ipc');
+    paintOver();
   }
 
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || typeof d !== 'object' || typeof d.type !== 'string') return;
-    if (d.type === 'WALL_MONITOR') return showMonitor(!!d.on);
+    if (d.type === 'WALL_MONITOR') { if (d.on) setOver(false); return showMonitor(!!d.on); }
+    if (d.type === 'WALL_OVER') return setOver(!!d.on);
     if (d.type.indexOf('WALL_') !== 0) toMonitor(d);
     // A video or page sent here takes the screen from the monitor view
     if (d.type === 'WALL_SRC' || d.type === 'WALL_HTML') showMonitor(false);
     if (d.type === 'WALL_SRC') { once = !!d.once; start(d.urls || (d.url ? [d.url] : []), d.fit, d.fade); }
-    else if (d.type === 'WALL_HTML') showPage(d.url, !!d.trusted);
+    else if (d.type === 'WALL_HTML') showPage(d.encoded ? decodeURIComponent(d.url) : d.url, !!d.trusted);
     else if (d.type === 'WALL_FIT') setFit(d.fit);
     else if (d.type === 'WALL_STOP') { showPage(''); start([], d.fit, 0); }
     else if (d.type === 'WALL_WORDS') showWords(d);

@@ -96,7 +96,7 @@ commit that edits a file in `.github/workflows`, so such a push builds but publi
   Monitor link (12 or 24 hour, any corner). The live display never shows it.
 - **Monitor lyrics position:** Outputs, Monitor lyrics position moves the words left, right, up or
   down on the main screen output window and every Monitor link. The background stays where it is.
-- **LED screen:** choose it under Wall/LED and, with **The LED screen is a copy of the monitor** ticked,
+- **LED screen:** choose it under Wall/LED and, with **The LED screen is a copy of the monitor** ticked, With **Keep the LED video playing behind the words** ticked (the default), a video playing on the LED from the Wall/LED tab stays on: projected words appear over it, and with nothing projected only the video shows.
   it shows the same words, background, looping video, alignment, fonts, clock and lyrics position. Untick
   it to give the wall its own look: its own video or colour behind the words, with alignment, size, colour
   and position sliders. It needs a screen of its own. A verse or lyric projected while a

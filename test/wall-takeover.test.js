@@ -21,3 +21,9 @@ test('nothing changes when the words already show, the screen was stopped or not
   assert.equal(switchFor(verse, { ...state, mirror: false }), '');
   assert.equal(switchFor({ type: 'UPDATE', bgVideoLoop: true }, state), '');
 });
+
+test('a video on the LED keeps playing when words go over it', () => {
+  assert.equal(switchFor(verse, { ...state, over: true, video: true }), '');
+  assert.equal(switchFor(verse, { ...state, over: true, video: false }), 'copy');
+  assert.equal(switchFor(verse, { ...state, over: false, video: true }), 'copy');
+});
