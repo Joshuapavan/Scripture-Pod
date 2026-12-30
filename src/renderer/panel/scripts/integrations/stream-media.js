@@ -258,8 +258,7 @@
     }
 
     async function stopMediaOnWall() {
-      streamMedia.wall = '';
-      await stopBgWall();
+      await dropWallVideo();
     }
 
     // Rename an item, or change the address of a link

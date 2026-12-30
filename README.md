@@ -99,7 +99,7 @@ commit that edits a file in `.github/workflows`, so such a push builds but publi
 - **LED screen:** an output of its own. Choose its screen on the **Wall/LED** tab, then open or close it with the
   **LED** button next to **Monitor**. It has its own background video or colour, font, text size, colour,
   alignment, text width and position (for song lyrics only: drag the block in the small picture of the screen, or use the sliders); changing the Monitor does not change it. Projected words appear over the LED video, and
-  with nothing projected only the video shows. Bible verses are shown on the background set for Bible instead. Tick **Copy the look of the Monitor** to have it match the Monitor.
+  with nothing projected only the video shows. Bible verses are shown on the background set for Bible instead. The LED falls back to the video played last (or the playlist) when it opens or a Media item stops. Tick **Copy the look of the Monitor** to have it match the Monitor.
 - **Stream feed:** a second, opaque output for a capture card, filled with a key colour
   (black for Luma Key, green for Chroma Key).
 - **Browser source:** the app serves the display page on your network. In OBS add a Browser

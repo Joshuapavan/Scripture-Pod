@@ -73,8 +73,18 @@
 
     // The wall with lyrics and no video is a black screen with the words on it
     async function openWallForWords() {
+      if (await playDefaultVideo()) return;
       await window.BSPDesktop.openWall({ displayId: bgWall.screenId, urls: [], fit: bgWall.fit, fade: bgWall.fade });
       setTimeout(pushWallWords, 800);
+    }
+
+    // What the LED shows when no Media item is on it: the video played last, else the playlist
+    async function playDefaultVideo() {
+      // a copy of the monitor without "video behind the words" has the monitor's background instead
+      if (bgWall.mirror && !bgWall.over) return false;
+      if (bgWall.desired || (typeof streamMedia !== 'undefined' && streamMedia.wall)) return false;
+      const ids = bgWall.last.length ? bgWall.last : bgWall.playlist;
+      return ids.length ? startBgWall(ids, { quiet: true }) : false;
     }
 
     async function setWallWords(on) {
@@ -131,7 +141,7 @@
           else {
             bgWall.live = true;
             if (media) { streamMedia.wall = ''; bgWall.playingName = ''; }
-            if (await bgWallOpen()) { if (media) await B.sendToWall({ type: 'WALL_STOP' }); await pushWallWords(); }
+            if (await bgWallOpen()) { if (media) await B.sendToWall({ type: 'WALL_STOP' }); await playDefaultVideo(); await pushWallWords(); }
             else await openWallForWords();
           }
         }
@@ -151,6 +161,8 @@
       forgetWallVideo();
       bgWall.ledLive = true; bgWall.blank = false; bgWall.dropped = false;
       const B = window.BSPDesktop;
+      // with "video behind the words" the background video is what shows, with the words over it
+      if (bgWall.over && await playDefaultVideo()) return;
       if (!(await bgWallOpen())) {
         await B.openWall({ displayId: bgWall.screenId, urls: [], fit: bgWall.fit, fade: bgWall.fade });
         setTimeout(() => { if (bgWall.ledLive) B.sendToWall({ type: 'WALL_MONITOR', on: true }); }, 800);
@@ -290,12 +302,13 @@
     }
 
     function removeBgVideo(id) {
-      if (bgWall.playingIds.includes(id)) stopBgWall();
+      const wasPlaying = bgWall.playingIds.includes(id);
       saveBgVideos(loadBgVideos().filter((x) => x.id !== id));
       bgWall.playlist = bgWall.playlist.filter((x) => x !== id);
       bgWall.last = bgWall.last.filter((x) => x !== id);
       delete bgWall.urls[id];
       saveBgWallSettings();
+      if (wasPlaying) dropWallVideo();
       renderBackground();
     }
 
@@ -349,6 +362,21 @@
     const playBgVideo = (id) => startBgWall([id]);
     const playBgPlaylist = () => startBgWall(bgWall.playlist);
     const resumeBgWall = () => startBgWall(bgWall.last);
+
+    // Takes the video off the LED but leaves its window open, showing the words or the plain background
+    async function dropWallVideo() {
+      forgetWallVideo();
+      bgWall.blank = false; bgWall.dropped = false;
+      if (await bgWallOpen()) {
+        bgWall.live = true;
+        await window.BSPDesktop.sendToWall({ type: 'WALL_STOP' });
+        if (!(await playDefaultVideo())) {
+          if (bgWall.mirror) await showLedCopy();
+          else await pushWallWords();
+        }
+      }
+      renderBackground();
+    }
 
     async function stopBgWall() {
       bgWall.desired = null; bgWall.playingIds = []; bgWall.playingId = ''; bgWall.playingName = ''; bgWall.url = ''; bgWall.blank = false; bgWall.dropped = false;
