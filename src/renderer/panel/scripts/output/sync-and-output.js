@@ -1610,7 +1610,7 @@ ${getLtThumbCss()}
     if (window.BSPDesktop && typeof window.BSPDesktop.isOutputOpen === 'function') {
       setInterval(async () => {
         try {
-          if (await window.BSPDesktop.isOutputOpen() || await window.BSPDesktop.isFeedOpen() || (window.BSPDesktop.isLedOpen && await window.BSPDesktop.isLedOpen())) markDisplayOnline();
+          if (await window.BSPDesktop.isOutputOpen() || await window.BSPDesktop.isFeedOpen()) markDisplayOnline();
           else if (typeof window.BSPDesktop.relayClientCount === 'function') {
             // Any receiver on the relay (OBS source, monitor link, another computer); the panel's own socket is one of them
             const own = typeof relaySocket !== 'undefined' && relaySocket && relaySocket.readyState === WebSocket.OPEN ? 1 : 0;

@@ -10,6 +10,10 @@
   /* A web page is shown at the size it was made for (1920 x 1080) and scaled to the screen from outside */
   iframe { position: fixed; left: 50%; top: 50%; width: 1920px; height: 1080px; border: 0; background: #000; display: none; transform-origin: center; transform: translate(-50%, -50%) scale(var(--page-scale, 1)); }
   html.sp-blank video, html.sp-blank iframe, html.sp-blank #words { visibility: hidden; }
+  /* The monitor's own page, shown in place of the video: words with the background set for them */
+  #mon { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 3; transform: none; display: none; }
+  html.sp-monitor #mon { display: block; }
+  html.sp-monitor #a, html.sp-monitor #b, html.sp-monitor #f, html.sp-monitor #words { visibility: hidden; }
   /* The words on screen, over the video, when "Show lyrics on the wall" is on. Moved by the X and Y sliders */
   #words { position: fixed; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 5vh 5vw; box-sizing: border-box; text-align: center; color: #fff; font: 700 9vh/1.25 system-ui, sans-serif; text-shadow: 0 0.04em 0.2em rgba(0, 0, 0, 0.9), 0 0 0.6em rgba(0, 0, 0, 0.6); white-space: pre-wrap; pointer-events: none; }
   #words small { font-size: 0.5em; margin-top: 0.6em; font-weight: 600; }
@@ -20,6 +24,7 @@
 <video id="b" muted playsinline disablepictureinpicture></video>
 <iframe id="f" sandbox="allow-scripts" allow="autoplay" title="Web page"></iframe>
 <div id="words"></div>
+<iframe id="mon" title="Monitor"></iframe>
 <script>
   // Background wall: a list of videos played in order and looped, always silent. With two or more videos each one
   // fades into the next. The panel changes the list, the fit or the fade by message.
@@ -111,9 +116,33 @@
     while (size > 3 && W.scrollHeight > W.clientHeight) { size -= 0.5; W.style.fontSize = size + 'vh'; }
   }
 
+  // The monitor view is loaded once and then kept up to date, also while a video is showing, so switching is instant
+  var M = document.getElementById('mon'), monitorReady = false, onAir = null;
+  function showMonitor(on) {
+    document.documentElement.classList.toggle('sp-monitor', on);
+    if (!on) return;
+    A.pause(); B.pause(); F.style.display = 'none'; F.removeAttribute('src');
+    if (M.getAttribute('src')) return;
+    M.onload = function () {
+      monitorReady = true;
+      // words projected while the view was still loading
+      if (onAir) toMonitor(onAir);
+      if (window.BSPDesktop) window.BSPDesktop.wallMonitorReady();
+    };
+    M.src = '../display/display.html?standalone=1&hostMode=standalone';
+  }
+  function toMonitor(d) {
+    if (d.type === 'UPDATE' && d.stage) onAir = d; else if (d.type === 'CLEAR') onAir = null;
+    if (monitorReady && M.contentWindow.handleInboundMessage) M.contentWindow.handleInboundMessage(d, 'ipc');
+  }
+
   window.addEventListener('message', function (e) {
     var d = e.data;
-    if (!d || typeof d !== 'object') return;
+    if (!d || typeof d !== 'object' || typeof d.type !== 'string') return;
+    if (d.type === 'WALL_MONITOR') return showMonitor(!!d.on);
+    if (d.type.indexOf('WALL_') !== 0) toMonitor(d);
+    // A video or page sent here takes the screen from the monitor view
+    if (d.type === 'WALL_SRC' || d.type === 'WALL_HTML') showMonitor(false);
     if (d.type === 'WALL_SRC') { once = !!d.once; start(d.urls || (d.url ? [d.url] : []), d.fit, d.fade); }
     else if (d.type === 'WALL_HTML') showPage(d.url, !!d.trusted);
     else if (d.type === 'WALL_FIT') setFit(d.fit);

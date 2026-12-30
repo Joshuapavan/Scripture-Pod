@@ -10,7 +10,7 @@
       // Verses and lyrics over the wall, unless unticked. live: the wall is in use in this run (its screen was chosen,
       // the box ticked or something played), so the window is kept open; the position is a % of the screen
       words: true, live: false,
-      // mirror: the chosen screen is a copy of the monitor (else the wall's own look). ledLive: that copy should be open
+      // mirror: the chosen screen is a copy of the monitor (else the wall's own look). ledLive: that copy is showing
       mirror: true, ledLive: false,
       // Stop was pressed for the LED screen: projecting does not reopen it in this run
       ledStopped: false,
@@ -94,47 +94,66 @@
     }
 
     // ── LED screen as a copy of the monitor ──
+    // One window for the LED screen: it shows either videos or the monitor's own view, and is never reopened to switch
     async function ledOpen() {
-      try { return !!(window.BSPDesktop && await window.BSPDesktop.isLedOpen()); } catch (e) { return false; }
+      return bgWall.ledLive && await bgWallOpen();
     }
 
-    // A verse or lyric going on air shows in the window already on the LED screen: over its video or media, or in
-    // the monitor copy. Nothing is closed. Only an empty LED screen gets a window: which one, or '' for none
-    function wallOpenFor(msg, state) {
+    // A verse or lyric going on air takes the LED screen, in the window already there: the monitor copy (words with
+    // their background) or, with the wall's own look, its words in place of media sent to it
+    function wallSwitchFor(msg, state) {
       const stage = msg && msg.type === 'UPDATE' ? msg.stage : null;
       if (!stage || !(stage.current || (stage.lines && stage.lines.length)) || !state.screenId || state.ledStopped) return '';
-      if (state.wallOpen || state.ledOpen) return '';
-      if (state.mirror) return 'copy';
-      return state.words ? 'words' : '';
+      if (state.mirror) return state.wallOpen && state.ledLive ? '' : 'copy';
+      if (!state.words) return '';
+      return state.media || !state.wallOpen ? 'words' : '';
     }
 
-    let wallOpening = false;
+    let wallSwitching = false;
     async function wallShowWordsNow(msg) {
       const B = window.BSPDesktop;
-      if (!B || wallOpening || !bgWall.screenId || bgWall.ledStopped) return;
-      wallOpening = true;
+      if (!B || wallSwitching || !bgWall.screenId || bgWall.ledStopped) return;
+      wallSwitching = true;
       try {
-        const action = wallOpenFor(msg, { screenId: bgWall.screenId, ledStopped: bgWall.ledStopped, mirror: bgWall.mirror, words: bgWall.words, wallOpen: await bgWallOpen(), ledOpen: await ledOpen() });
+        const media = typeof streamMedia !== 'undefined' && !!streamMedia.wall;
+        const action = wallSwitchFor(msg, { screenId: bgWall.screenId, ledStopped: bgWall.ledStopped, mirror: bgWall.mirror, words: bgWall.words, media, wallOpen: await bgWallOpen(), ledLive: bgWall.ledLive });
         if (action && ((await B.getDisplays()) || []).some((s) => String(s.id) === String(bgWall.screenId))) {
           if (action === 'copy') await showLedCopy();
-          else { bgWall.live = true; await openWallForWords(); }
+          else {
+            bgWall.live = true;
+            if (media) { streamMedia.wall = ''; bgWall.playingName = ''; }
+            if (await bgWallOpen()) { if (media) await B.sendToWall({ type: 'WALL_STOP' }); await pushWallWords(); }
+            else await openWallForWords();
+          }
         }
-      } catch (e) { console.warn('The LED screen could not be opened for the words', e); }
-      wallOpening = false;
+      } catch (e) { console.warn('The LED screen could not be switched to the words', e); }
+      wallSwitching = false;
+    }
+
+    function forgetWallVideo() {
+      bgWall.desired = null; bgWall.playingIds = []; bgWall.playingId = ''; bgWall.playingName = ''; bgWall.url = '';
+      if (typeof streamMedia !== 'undefined') streamMedia.wall = '';
     }
 
     async function showLedCopy() {
       if (!bgWall.screenId) return;
       bgWall.ledStopped = false;
-      if (bgWall.desired || await bgWallOpen()) await stopBgWall();
+      forgetWallVideo();
       bgWall.ledLive = true; bgWall.blank = false; bgWall.dropped = false;
-      await window.BSPDesktop.openLed({ displayId: bgWall.screenId });
+      const B = window.BSPDesktop;
+      if (!(await bgWallOpen())) {
+        await B.openWall({ displayId: bgWall.screenId, urls: [], fit: bgWall.fit, fade: bgWall.fade });
+        setTimeout(() => { if (bgWall.ledLive) B.sendToWall({ type: 'WALL_MONITOR', on: true }); }, 800);
+      } else {
+        await B.sendToWall({ type: 'WALL_MONITOR', on: true });
+        await B.sendToWall({ type: 'BLANK_SCREEN', on: false });
+      }
       renderBackground();
     }
 
     async function hideLedCopy() {
       bgWall.ledLive = false;
-      try { await window.BSPDesktop.closeLed(); } catch (e) { /* already closed */ }
+      try { await window.BSPDesktop.closeWall(); } catch (e) { /* already closed */ }
       renderBackground();
     }
 
@@ -225,7 +244,7 @@
       }
       if (!urls.length) { if (!opts.quiet) showToast(items.length ? 'Those videos could not be played' : 'Choose a video first'); renderBackground(); return false; }
       const B = window.BSPDesktop;
-      if (bgWall.ledLive) await hideLedCopy();
+      bgWall.ledLive = false;
       bgWall.live = true;
       bgWall.ledStopped = false;
       bgWall.desired = used.map((x) => x.id);
@@ -251,6 +270,7 @@
     async function stopBgWall() {
       bgWall.desired = null; bgWall.playingIds = []; bgWall.playingId = ''; bgWall.playingName = ''; bgWall.url = ''; bgWall.blank = false; bgWall.dropped = false;
       bgWall.stopping = true;
+      bgWall.ledLive = false;
       bgWall.live = false;
       try { await window.BSPDesktop.closeWall(); } catch (e) { /* already closed */ }
       bgWall.stopping = false;
@@ -261,6 +281,8 @@
       bgWall.screenId = id; saveBgWallSettings();
       // Choosing the LED screen is enough: the monitor's picture shows on it
       if (bgWall.mirror && !bgWall.desired) {
+        // moving to another screen needs a new window
+        try { await window.BSPDesktop.closeWall(); } catch (e) { /* already closed */ }
         if (id) await showLedCopy(); else await hideLedCopy();
         return;
       }
@@ -291,7 +313,6 @@
     async function toggleBgWallBlank() {
       bgWall.blank = !bgWall.blank;
       if (await bgWallOpen()) window.BSPDesktop.sendToWall({ type: 'BLANK_SCREEN', on: bgWall.blank });
-      if (await ledOpen()) window.BSPDesktop.sendToLed({ type: 'BLANK_SCREEN', on: bgWall.blank });
       renderBackground();
     }
 
@@ -304,12 +325,14 @@
         bgWall.recovering = true;
         try {
           const present = ((await B.getDisplays()) || []).some((s) => String(s.id) === String(bgWall.screenId));
-          const open = await ledOpen();
-          if (open && !present) { await B.closeLed(); bgWall.dropped = true; showToast('LED screen disconnected. It starts again when the screen is back.'); }
-          else if (!open && present) { bgWall.dropped = false; await B.openLed({ displayId: bgWall.screenId }); }
+          const open = await bgWallOpen();
+          if (open && !present) { await B.closeWall(); bgWall.dropped = true; showToast('LED screen disconnected. It starts again when the screen is back.'); }
+          else if (!open && present) { bgWall.dropped = false; await showLedCopy(); }
+          else if (open) await B.sendToWall({ type: 'WALL_MONITOR', on: true });
         } catch (e) { /* the app bridge is not ready */ }
         bgWall.recovering = false;
       }
+      if (bgWall.ledLive) return;
       if (!B || (!bgWall.desired && !(bgWall.live && bgWall.words && !bgWall.mirror)) || bgWall.stopping || bgWall.recovering) return;
       bgWall.recovering = true;
       try {
@@ -376,7 +399,7 @@
       scr.value = bgWall.screenId;
       scr.onchange = () => setBgWallScreen(scr.value);
       controls.appendChild(scr);
-      const copying = bgWall.mirror && !open;
+      const copying = bgWall.mirror && (led || !open);
       if (copying) {
         // The copy takes the monitor's background, so the video is added to the monitor
         controls.appendChild(btn('Add background video', 'Choose a looping video for the monitor and LED', addMonitorBackgroundVideo, 'is-primary'));

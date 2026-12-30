@@ -109,9 +109,9 @@ pub fn emit_main(app: &AppHandle, event: &str) {
 pub fn post_to_outputs(app: &AppHandle, message: &Value, target: Option<&str>) -> bool {
     let js = format!("window.postMessage({}, '*')", message);
     let mut any = false;
-    for label in ["output", "feed", "stage", "led"] {
-        // The LED screen is a copy of the monitor: it gets everything the output window gets
-        let kind = if label == "led" { "output" } else { label };
+    for label in ["output", "feed", "stage", "wall"] {
+        // The LED window can show a copy of the monitor: it gets everything the output window gets
+        let kind = if label == "wall" { "output" } else { label };
         if let Some(t) = target { if (t == "output" || t == "feed" || t == "stage") && t != kind { continue; } }
         if let Some(w) = app.get_webview_window(label) { eval(&w, &js); any = true; }
     }
@@ -182,16 +182,6 @@ pub fn open_output(app: &AppHandle, opts: &Value) {
     let built = builder(app, "output", page_url(DISPLAY_PAGE, "?standalone=1&hostMode=standalone"))
         .decorations(false).transparent(true).position(x, y).inner_size(w, h).fullscreen(fullscreen).focused(true).build();
     if let Ok(win) = built { place_on_screen(app, &win, display_id(opts).as_deref()); watch_closed(app, &win, "output"); }
-}
-
-// The LED screen: the monitor's own page on a second screen, so backgrounds, looping video, alignment, fonts,
-// clock and position are all the same
-pub fn open_led(app: &AppHandle, opts: &Value) {
-    close(app, "led", true);
-    let (x, y, w, h) = bounds(app, display_id(opts).as_deref());
-    let built = builder(app, "led", page_url(DISPLAY_PAGE, "?standalone=1&hostMode=standalone"))
-        .title("Scripture Pod LED").decorations(false).transparent(true).position(x, y).inner_size(w, h).fullscreen(true).focused(false).build();
-    if let Ok(win) = built { place_on_screen(app, &win, display_id(opts).as_deref()); }
 }
 
 // Another computer asked this one to show its display: a full screen window on this computer's screen
@@ -288,7 +278,7 @@ pub fn open_main(app: &AppHandle) {
         let app2 = app.clone();
         win.on_window_event(move |e| {
             if let WindowEvent::CloseRequested { .. } = e {
-                for l in ["output", "feed", "led"] { close(&app2, l, true); }
+                for l in ["output", "feed", "wall"] { close(&app2, l, true); }
             }
         });
     }
